@@ -3,6 +3,7 @@
 import json
 import struct
 import sys
+import shutil
 
 from engines.registry import ADAPTERS, detect_engines
 
@@ -73,10 +74,14 @@ def handle_message(message):
         engine_name, config_text = message.get("engine"), message.get("config")
         if engine_name not in ("sing-box", "mihomo") or not isinstance(config_text, str):
             return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
-        if len(config_text.encode("utf-8")) > MAX_CONFIG_BYTES:
+        try:
+            config_size = len(config_text.encode("utf-8"))
+        except UnicodeEncodeError:
+            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "VALIDATION", "ok": False, "code": "invalid_config_encoding"}
+        if config_size > MAX_CONFIG_BYTES:
             return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "config_too_large"}
         adapter = next(item for item in ADAPTERS if item.name == engine_name)
-        detection = adapter.detect(__import__("shutil").which)
+        detection = adapter.detect(shutil.which)
         if not detection.executable:
             return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "VALIDATION", "ok": False, "code": "engine_unavailable"}
         result = adapter.validate(detection.executable, config_text)
