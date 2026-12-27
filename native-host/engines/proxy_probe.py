@@ -176,7 +176,7 @@ def _read_headers(connection, limit=8192):
     return bytes(data).split(marker, 1)[0]
 
 
-def _open_proxy_tunnel(endpoint, timeout, target_host=target_host):
+def _open_proxy_tunnel(endpoint, timeout, target_host=EGRESS_CHECK_HOST):
     connection = socket.create_connection((endpoint.host, endpoint.port), timeout=timeout)
     connection.settimeout(timeout)
     try:
