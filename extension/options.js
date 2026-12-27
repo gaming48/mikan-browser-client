@@ -111,3 +111,20 @@ document.getElementById("saveButton").addEventListener("click", async () => {
   });
   message.textContent = "Settings saved.";
 });
+
+document.getElementById("testCompanionButton").addEventListener("click", async () => {
+  const button = document.getElementById("testCompanionButton");
+  const status = document.getElementById("companionMessage");
+  button.disabled = true;
+  status.textContent = "Checking local companion…";
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_PING" });
+    status.textContent = result?.ok
+      ? "Companion reachable (version " + String(result.hostVersion ?? "unknown") + ")."
+      : (result?.error ?? "Companion unavailable.");
+  } catch {
+    status.textContent = "Could not contact the extension service worker.";
+  } finally {
+    button.disabled = false;
+  }
+});
