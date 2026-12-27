@@ -60,7 +60,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         settings: config.settings ?? { nativeHostEnabled: false },
         profiles: Array.isArray(config.profiles) ? config.profiles : [],
         activeProfileId: config.activeProfileId ?? null,
-        connectionState: config.connectionState ?? { status: "disconnected" }
+        connectionState: config.connectionState ?? { status: "unsupported" }
       }))
       .catch(() => sendResponse({ ok: false, error: "Unable to load extension state." }));
     return true;
