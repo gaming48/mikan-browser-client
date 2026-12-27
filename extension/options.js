@@ -203,7 +203,7 @@ async function fetchMikanJson(url, timeoutMs = 12000) {
       throw new Error("Mikan API rate limit reached. Try again in " + (retry && /^\d+$/.test(retry) ? retry + " seconds." : "a little while."));
     }
     if (!response.ok) throw new Error("Mikan app API returned HTTP " + response.status + ".");
-    const text = assertAppResponseSize(await response.text());
+    const text = assertAppResponseSize(await readLimitedBody(response, 128 * 1024));
     try { return JSON.parse(text); } catch { throw new Error("Mikan returned invalid JSON."); }
   } catch (error) {
     if (error.name === "AbortError") throw new Error("Mikan app API request timed out.");
