@@ -57,7 +57,7 @@ The options page can import an HTTPS subscription URL after a user-initiated opt
 
 The extension stores the subscription URL and a small set of response metadata in `chrome.storage.local`. Chrome local extension storage is not encrypted by this extension. The UI explicitly warns that the URL is a credential and offers removal. No URL, response body, or credential is logged or sent to a Mikan server by the extension itself.
 
-The import currently records `Profile-Title`, `Profile-Update-Interval`, `Support-Url`, and parsed numeric `Subscription-Userinfo` fields when present. It does not yet parse configuration payloads, call the Mikan app API, refresh imported subscriptions, or control a tunnel.
+The import records `Profile-Title`, `Profile-Update-Interval`, `Support-Url`, and parsed numeric `Subscription-Userinfo` fields when present. It also parses bounded configuration payloads into a minimal server summary for sing-box JSON, Xray JSON arrays, Clash/Mihomo YAML proxy lists, and VLESS, VMess, Trojan, and Shadowsocks URI lines. The normalized summary contains only display name, protocol, hostname, and port; credentials, UUIDs, passwords, transport settings, and other configuration secrets are not retained in the summary. The raw payload is discarded after parsing. The YAML reader intentionally supports the common flat `proxies` list only; it is not a general-purpose YAML implementation. Unsupported or structurally different payloads fail closed. Mikan app API polling, automatic refresh, and tunnel control are not implemented.
 
 ## Current implementation status
 
