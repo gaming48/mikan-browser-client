@@ -410,7 +410,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           : { status: result.connection?.status || "error", code: result.connection?.code || null };
       if (result.connection?.status === "stopped") await clearBrowserProxy();
       let proxyActive = false;
-      if (result.connection?.status === "engine_running" && result.proxyEndpoint) {
+      const savedState = await chrome.storage.local.get("connectionState");
+      if (result.connection?.status === "engine_running" && result.proxyEndpoint && savedState.connectionState?.status === "proxy_error") {
+        Object.assign(connectionState, savedState.connectionState);
+      } else if (result.connection?.status === "engine_running" && result.proxyEndpoint) {
         try {
           await applyBrowserProxy(result.proxyEndpoint);
           connectionState.status = "browser_proxy_active";
