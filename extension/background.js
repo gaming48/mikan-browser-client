@@ -19,6 +19,14 @@ chrome.runtime.onInstalled.addListener(async () => {
   await ensureSyncAlarm();
 });
 
+chrome.proxy.onProxyError.addListener((details) => {
+  chrome.storage.local.get("connectionState").then((saved) => {
+    if (saved.connectionState?.status === "browser_proxy_active") {
+      return chrome.storage.local.set({ connectionState: { ...saved.connectionState, status: "proxy_error", proxyError: String(details?.error || "Chrome proxy error").slice(0, 160) } });
+    }
+  }).catch(() => {});
+});
+
 chrome.runtime.onStartup.addListener(async () => {
   await clearBrowserProxy().catch(() => {});
   await ensureSyncAlarm();
