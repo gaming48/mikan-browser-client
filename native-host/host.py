@@ -36,9 +36,13 @@ def write_message(stream, message):
 def handle_message(message):
     if not isinstance(message, dict):
         return {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_request"}
+    if set(message.keys()) != {"version", "requestId", "type"}:
+        return {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_request"}
     request_id = message.get("requestId")
     if not isinstance(request_id, str) or not (1 <= len(request_id) <= 64):
-        request_id = None
+        return {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_request"}
+    if not isinstance(message.get("type"), str):
+        return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
     if message.get("version") != PROTOCOL_VERSION:
         return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "unsupported_version"}
     command = message.get("type")
