@@ -184,31 +184,65 @@ let nativePort = null;
 let nativeDisconnectRequested = false;
 const nativePending = new Map();
 
+function sameProxyValue(value, endpoint) {
+  const proxy = value?.rules?.singleProxy;
+  return value?.mode === "fixed_servers" &&
+    proxy?.host === endpoint?.host &&
+    proxy?.port === endpoint?.port &&
+    proxy?.scheme === endpoint?.scheme;
+}
+
 async function applyBrowserProxy(endpoint) {
   if (!endpoint || endpoint.host !== "127.0.0.1" || !Number.isInteger(endpoint.port) || endpoint.port < 1 || endpoint.port > 65535 || !["http", "socks5"].includes(endpoint.scheme)) {
     throw new Error("The companion returned an unsupported local proxy endpoint.");
   }
+  let saved = await chrome.storage.local.get(["proxyRoutingActive", "proxyEndpoint", "proxyRestoreState"]);
   const current = await chrome.proxy.settings.get({ incognito: false });
+  if (saved.proxyRoutingActive && sameProxyValue(current.value, saved.proxyEndpoint) &&
+      current.levelOfControl === "controlled_by_this_extension") {
+    if (saved.proxyEndpoint.host === endpoint.host && saved.proxyEndpoint.port === endpoint.port && saved.proxyEndpoint.scheme === endpoint.scheme) return;
+    await clearBrowserProxy();
+    saved = {};
+  }
   if (!["controllable_by_this_extension", "controlled_by_this_extension"].includes(current.levelOfControl)) {
     throw new Error("Chrome proxy settings are controlled by browser policy or another extension.");
   }
-  await chrome.storage.local.set({ proxyRoutingActive: true, proxyEndpoint: endpoint });
-  await chrome.proxy.settings.set({
-    scope: "regular",
-    value: { mode: "fixed_servers", rules: { singleProxy: { scheme: endpoint.scheme, host: endpoint.host, port: endpoint.port }, bypassList: ["<local>"] } }
-  });
-  const applied = await chrome.proxy.settings.get({ incognito: false });
-  if (applied.levelOfControl !== "controlled_by_this_extension" || applied.value?.mode !== "fixed_servers") {
-    await chrome.proxy.settings.clear({ scope: "regular" }).catch(() => {});
-    throw new Error("Chrome did not accept the requested browser proxy settings.");
+  const restoreState = {
+    restoreWithSet: current.levelOfControl === "controlled_by_this_extension",
+    previousValue: current.levelOfControl === "controlled_by_this_extension" ? current.value : null,
+    appliedEndpoint: endpoint
+  };
+  // Persist the rollback record before changing Chrome's global proxy setting.
+  await chrome.storage.local.set({ proxyRoutingActive: true, proxyEndpoint: endpoint, proxyRestoreState: restoreState });
+  try {
+    await chrome.proxy.settings.set({
+      scope: "regular",
+      value: { mode: "fixed_servers", rules: { singleProxy: { scheme: endpoint.scheme, host: endpoint.host, port: endpoint.port }, bypassList: ["<local>"] } }
+    });
+    const applied = await chrome.proxy.settings.get({ incognito: false });
+    if (applied.levelOfControl !== "controlled_by_this_extension" || !sameProxyValue(applied.value, endpoint)) {
+      throw new Error("Chrome did not accept the requested browser proxy settings.");
+    }
+  } catch (error) {
+    await clearBrowserProxy().catch(() => {});
+    throw error;
   }
 }
 
 async function clearBrowserProxy() {
-  const state = await chrome.storage.local.get("proxyRoutingActive");
-  if (!state.proxyRoutingActive) return;
-  await chrome.proxy.settings.clear({ scope: "regular" });
-  await chrome.storage.local.set({ proxyRoutingActive: false, proxyEndpoint: null });
+  const saved = await chrome.storage.local.get(["proxyRoutingActive", "proxyEndpoint", "proxyRestoreState"]);
+  if (!saved.proxyRoutingActive || !saved.proxyRestoreState) return;
+  const current = await chrome.proxy.settings.get({ incognito: false });
+  // Never clear a setting that Chrome policy or another extension has taken over.
+  if (current.levelOfControl === "controlled_by_this_extension" &&
+      sameProxyValue(current.value, saved.proxyRestoreState.appliedEndpoint)) {
+    if (saved.proxyRestoreState.restoreWithSet && saved.proxyRestoreState.previousValue) {
+      await chrome.proxy.settings.set({ scope: "regular", value: saved.proxyRestoreState.previousValue });
+    } else {
+      await chrome.proxy.settings.clear({ scope: "regular" });
+    }
+  }
+  await chrome.storage.local.set({ proxyRoutingActive: false, proxyEndpoint: null, proxyRestoreState: null });
 }
 
 
