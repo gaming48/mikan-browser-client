@@ -1,8 +1,7 @@
 """Session-scoped engine process supervisor.
 
-This primitive is intentionally not exposed through Native Messaging yet. It
-keeps the engine attached to the Native Messaging host lifetime and never
-detaches it from the owning session.
+The Native Messaging host uses this manager to own one foreground engine
+process for the lifetime of its session. The process is never detached.
 """
 from __future__ import annotations
 
