@@ -2,16 +2,17 @@
 
 ## Current scope
 
-This repository now contains a minimal Python Native Messaging host at `host.py` and an example host manifest. It supports only:
+This repository now contains a minimal Python Native Messaging host at `host.py` and an example host manifest. It supports:
 
 - `PING` → `PONG` with the host version.
-- `GET_STATUS` → an explicit `unsupported` connection state until an engine adapter exists.
+- `GET_STATUS` → read-only discovery and an explicit `unsupported` connection state.
+- `VALIDATE_CONFIG` → transient validation using an installed sing-box or mihomo executable.
 
-It deliberately does **not** implement `CONNECT`, `DISCONNECT`, subscription fetching, configuration parsing, process launching, privilege elevation, or system route changes. Unknown commands are rejected.
+It deliberately does **not** implement `CONNECT`, `DISCONNECT`, subscription fetching, persistent config staging, privilege elevation, or system route changes. Unknown commands are rejected.
 
 ## Protocol framing
 
-Chrome Native Messaging uses a 4-byte little-endian unsigned payload length followed by UTF-8 JSON. This host rejects empty or oversized frames (over 1 MiB), incomplete frames, invalid JSON, and unsupported protocol versions. Standard output is reserved exclusively for framed protocol responses; diagnostics must go to standard error and must never include secrets.
+Chrome Native Messaging uses a 4-byte little-endian unsigned payload length followed by UTF-8 JSON. This host rejects empty or oversized frames (over 3 MiB), incomplete frames, invalid JSON, and unsupported protocol versions. Standard output is reserved exclusively for framed protocol responses; diagnostics must go to standard error and must never include secrets.
 
 Requests use protocol version 1 and a request ID:
 
@@ -19,7 +20,7 @@ Requests use protocol version 1 and a request ID:
 {"version":1,"requestId":"unique-id","type":"PING"}
 ```
 
-The supported request schema is in `../shared/native-protocol.json`.
+The supported request schema is in `../shared/native-protocol.json`. Raw engine config is limited to 2 MiB and is never logged or returned.
 
 ## Local development
 
