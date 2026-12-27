@@ -1,4 +1,5 @@
 import { parseSubscription } from "./shared/config-parser.js";
+import { appEndpoint, assertAppResponseSize, normalizeAppState, parseChangesResponse } from "./shared/mikan-api.js";
 const toggle = document.getElementById("nativeHostEnabled");
 const message = document.getElementById("saveMessage");
 const profileList = document.getElementById("profileList");
@@ -153,7 +154,7 @@ async function fetchSubscription(rawUrl) {
       redirect: "error",
       referrerPolicy: "no-referrer",
       signal: controller.signal,
-      headers: { "Accept": "application/json, application/yaml, text/yaml, text/plain, */*" }
+      headers: { "Accept": "application/json, application/yaml, text/yaml, text/plain, */*", "X-Mikan-App": "mikan/0.1.0", "X-Mikan-Features": "conn" }
     });
     if (!response.ok) throw new Error("Subscription server returned HTTP " + response.status + ".");
     const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
@@ -181,7 +182,75 @@ async function fetchSubscription(rawUrl) {
   }
 }
 
-function formatBytes(value) {
+
+async function fetchMikanJson(url, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url.href, {
+      method: "GET",
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: controller.signal,
+      headers: { "Accept": "application/json", "X-Mikan-App": "mikan/0.1.0" }
+    });
+    if (response.status === 404) throw new Error("This Mikan panel does not expose the app API (404). Subscription refresh remains available.");
+    if (response.status === 429) {
+      const retry = response.headers.get("retry-after");
+      throw new Error("Mikan API rate limit reached. Try again in " + (retry && /^\\d+$/.test(retry) ? retry + " seconds." : "a little while."));
+    }
+    if (!response.ok) throw new Error("Mikan app API returned HTTP " + response.status + ".");
+    const text = assertAppResponseSize(await response.text());
+    try { return JSON.parse(text); } catch { throw new Error("Mikan returned invalid JSON."); }
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("Mikan app API request timed out.");
+    if (error instanceof TypeError) throw new Error("Could not reach the Mikan app API. Check the subscription host permission and server availability.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function syncMikanSubscription(profileId, button, statusNode) {
+  button.disabled = true;
+  statusNode.textContent = "Checking Mikan for changes…";
+  try {
+    let state = await readState();
+    let saved = state.subscriptions[profileId];
+    if (!saved?.url) throw new Error("Saved subscription URL is missing.");
+    let changed = true;
+    if (saved.connVersion) {
+      const changesUrl = appEndpoint(saved.url, "changes");
+      changesUrl.searchParams.set("since", saved.connVersion);
+      changesUrl.searchParams.set("wait", "0");
+      const requestedFormat = new URL(saved.url).searchParams.get("format");
+      if (requestedFormat) changesUrl.searchParams.set("format", requestedFormat);
+      const changeData = parseChangesResponse(await fetchMikanJson(changesUrl));
+      changed = changeData.changed;
+      saved = { ...saved, connVersion: changeData.version, nextCheckSeconds: changeData.next };
+    }
+    if (changed) {
+      statusNode.textContent = "Servers changed. Updating subscription…";
+      const metadata = await fetchSubscription(saved.url);
+      saved = { ...saved, ...metadata };
+    }
+    const stateUrl = appEndpoint(saved.url, "state");
+    const accountState = normalizeAppState(await fetchMikanJson(stateUrl));
+    saved = { ...saved, appState: accountState, appStateFetchedAt: new Date().toISOString() };
+    state = await readState();
+    await chrome.storage.local.set({
+      subscriptions: { ...state.subscriptions, [profileId]: saved }
+    });
+    statusNode.textContent = changed ? "Servers and account status synchronized." : "No server changes. Account status updated.";
+    await renderSubscriptions();
+  } catch (error) {
+    statusNode.textContent = error.message || "Mikan sync failed.";
+    button.disabled = false;
+  }
+}
+\nfunction formatBytes(value) {
   if (!Number.isFinite(value) || value < 0) return null;
   if (value < 1024) return value + " B";
   const units = ["KiB", "MiB", "GiB", "TiB"];
