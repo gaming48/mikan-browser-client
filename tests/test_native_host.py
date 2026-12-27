@@ -4,9 +4,19 @@ import sys
 import unittest
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native-host"))
 import host
+from engines.base import EngineAdapter
+
+
+class FakeAdapter(EngineAdapter):
+    name = "fake"
+    executable_names = ()
+
+    def validation_args(self, executable, config_path):
+        return [executable, "check", config_path]
 
 
 class NativeHostTests(unittest.TestCase):
@@ -32,6 +42,14 @@ class NativeHostTests(unittest.TestCase):
     def test_version_mismatch_rejected(self):
         result = host.handle_message({"version": 2, "requestId": "test-4", "type": "PING"})
         self.assertEqual(result["error"], "unsupported_version")
+
+    def test_validation_rejects_unknown_engine(self):
+        result = host.handle_message({"version": 1, "requestId": "test-v", "type": "VALIDATE_CONFIG", "engine": "arbitrary", "config": "{}"})
+        self.assertEqual(result["error"], "invalid_request")
+
+    def test_validation_rejects_oversized_config(self):
+        result = host.handle_message({"version": 1, "requestId": "test-big", "type": "VALIDATE_CONFIG", "engine": "sing-box", "config": "x" * (host.MAX_CONFIG_BYTES + 1)})
+        self.assertEqual(result["error"], "config_too_large")
 
     def test_framing_round_trip(self):
         source = BytesIO()
