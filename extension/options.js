@@ -1,4 +1,5 @@
 import { parseSubscription } from "./shared/config-parser.js";
+import { assessEngineCompatibility } from "./shared/engine-compat.js";
 import { appEndpoint, assertAppResponseSize, normalizeAppState, parseChangesResponse } from "./shared/mikan-api.js";
 const toggle = document.getElementById("nativeHostEnabled");
 const message = document.getElementById("saveMessage");
@@ -167,6 +168,7 @@ async function fetchSubscription(rawUrl) {
       connVersion: response.headers.get("x-mikan-conn")?.slice(0, 64) || null,
       serverCount: parsed.count,
       servers: parsed.entries,
+      engineCompatibility: assessEngineCompatibility(parsed.format, parsed.entries),
       title: response.headers.get("profile-title")?.slice(0, 120) || url.hostname,
       updateInterval: response.headers.get("profile-update-interval")?.slice(0, 40) || null,
       supportUrl: response.headers.get("support-url")?.slice(0, 500) || null,
@@ -310,10 +312,14 @@ async function renderSubscriptions() {
       ? " · " + formatBytes(usage.download) + " / " + formatBytes(usage.total)
       : "";
     const configText = subscription.format ? " · " + subscription.format + " · " + (subscription.serverCount ?? 0) + " servers" : "";
+    const compatibility = subscription.engineCompatibility;
+    const compatibilityText = compatibility
+      ? " · Engine screening: " + compatibility.status + " (" + compatibility.supportedServers + "/" + (subscription.serverCount ?? 0) + " protocols recognized)"
+      : "";
     const account = subscription.appState;
     const accountText = account ? " · " + account.state + (account.plan?.name ? " · " + account.plan.name : "") : "";
     const backgroundText = subscription.lastBackgroundSyncError ? " · Background sync: " + subscription.lastBackgroundSyncError : (subscription.lastBackgroundSyncAt ? " · Background sync: " + new Date(subscription.lastBackgroundSyncAt).toLocaleString() : "");
-    meta.textContent = "Last checked: " + fetched + configText + usageText + accountText + backgroundText;
+    meta.textContent = "Last checked: " + fetched + configText + compatibilityText + usageText + accountText + backgroundText;
     details.append(title, meta);
     if (account) {
       const accountMeta = document.createElement("p");
