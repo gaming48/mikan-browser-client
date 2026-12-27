@@ -53,3 +53,29 @@ Open the extension Options page and choose **Test local companion**. A successfu
 ## Engine discovery (read-only)
 
 The host checks the system PATH for a fixed allowlist of executable names for sing-box and mihomo. It does not execute discovered binaries, inspect arbitrary user-supplied paths, or expose local executable paths to the extension. A discovered executable is not a verified version and does not imply that a tunnel is configured or running. CONNECT/DISCONNECT remain unsupported.
+
+
+## Install a packaged companion (development build)
+
+The `Native companion packages` workflow builds separate host and installer executables for Windows x64, macOS (the architecture provided by the selected GitHub runner), and Linux x64. Workflow artifacts are development builds; macOS binaries are not signed or notarized, and the project does not yet publish a production release.
+
+1. Download the artifact matching your operating system and extract it to a temporary directory.
+2. Keep the two executables together: `mikan-native-host` (or `.exe`) and `mikan-native-host-installer` (or `.exe`).
+3. Find the ID of the installed Mikan extension in `chrome://extensions`. It must be the exact 32-character ID; unpacked extensions may receive a different ID on another machine/profile.
+4. Run the installer from a terminal:
+
+   Linux/macOS:
+   ```sh
+   ./mikan-native-host-installer install --extension-id YOUR_32_CHARACTER_EXTENSION_ID
+   ```
+
+   Windows PowerShell:
+   ```powershell
+   .\mikan-native-host-installer.exe install --extension-id YOUR_32_CHARACTER_EXTENSION_ID
+   ```
+
+5. Restart Chrome, open the extension Options page, and select **Test local companion**.
+
+The installer copies the host into a stable per-user application-data directory, writes a Native Messaging manifest containing only the supplied extension origin, and registers it for the current user (Windows: HKCU; macOS/Linux: the Chrome per-user manifest directory). No administrator privileges are requested. Uninstall with `mikan-native-host-installer uninstall`; this removes the registration, manifest, and installed host binary.
+
+Do not use a package from an untrusted source. These artifacts are not code-signed, notarized, or auto-updated. The extension's native host ID must match the extension ID exactly. This installer does not install sing-box or mihomo and does not enable tunnel operations.
