@@ -46,31 +46,54 @@ def _singbox_endpoint(config_text):
 
 
 def _mihomo_endpoint(config_text):
-    # Read only unindented top-level scalar keys. Ambiguous or LAN-bound
-    # profiles are intentionally rejected rather than guessed.
-    if "\t" in config_text:
+    # Parse YAML structurally. Duplicate keys are rejected so a later value
+    # cannot silently override the value inspected by this security gate.
+    try:
+        import yaml
+    except ImportError:
         return None
-    values = {}
-    for line in config_text.splitlines():
-        if not line or line[0].isspace() or line.lstrip().startswith("#"):
-            continue
-        match = re.match(r"^([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*(?:#.*)?$", line)
-        if match:
-            values[match.group(1)] = match.group(2).strip().strip('"').strip("'")
-    if values.get("allow-lan", "").lower() != "false":
+
+    class UniqueKeyLoader(yaml.SafeLoader):
+        pass
+
+    def construct_mapping(loader, node, deep=False):
+        mapping = {}
+        for key_node, value_node in node.value:
+            key = loader.construct_object(key_node, deep=deep)
+            try:
+                duplicate = key in mapping
+            except TypeError:
+                return {}
+            if duplicate:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    "duplicate key is not allowed: %r" % (key,),
+                    key_node.start_mark,
+                )
+            mapping[key] = loader.construct_object(value_node, deep=deep)
+        return mapping
+
+    UniqueKeyLoader.add_constructor(
+        yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_mapping
+    )
+    try:
+        values = yaml.load(config_text, Loader=UniqueKeyLoader)
+    except (yaml.YAMLError, ValueError, TypeError):
+        return None
+    if not isinstance(values, dict):
+        return None
+    if values.get("allow-lan") is not False:
         return None
     if values.get("bind-address") != "127.0.0.1":
         return None
-    if "authentication" in values and values.get("authentication") != "[]":
+    authentication = values.get("authentication", [])
+    if authentication not in (None, []):
         return None
     for key, scheme in (("mixed-port", "socks5"), ("socks-port", "socks5"), ("port", "http")):
-        raw = values.get(key)
-        if raw and raw.isdecimal():
-            port = int(raw)
-            if _valid_port(port):
-                return ProxyEndpoint("127.0.0.1", port, scheme)
+        port = values.get(key)
+        if _valid_port(port):
+            return ProxyEndpoint("127.0.0.1", port, scheme)
     return None
-
 
 def extract_proxy_endpoint(engine_name, config_text):
     if engine_name == "sing-box":
