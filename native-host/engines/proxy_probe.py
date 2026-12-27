@@ -61,7 +61,7 @@ def _mihomo_endpoint(config_text):
         return None
     if values.get("bind-address") != "127.0.0.1":
         return None
-    if values.get("authentication") not in (None, "[]", ""):
+    if "authentication" in values and values.get("authentication") != "[]":
         return None
     for key, scheme in (("mixed-port", "socks5"), ("socks-port", "socks5"), ("port", "http")):
         raw = values.get(key)
@@ -86,7 +86,13 @@ def probe_proxy(endpoint: ProxyEndpoint, timeout=1.0):
             connection.settimeout(timeout)
             if endpoint.scheme == "socks5":
                 connection.sendall(b"\x05\x01\x00")
-                return connection.recv(2) == b"\x05\x00"
+                reply = bytearray()
+                while len(reply) < 2:
+                    chunk = connection.recv(2 - len(reply))
+                    if not chunk:
+                        return False
+                    reply.extend(chunk)
+                return bytes(reply) == b"\x05\x00"
             if endpoint.scheme == "http":
                 connection.sendall(
                     b"OPTIONS * HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
