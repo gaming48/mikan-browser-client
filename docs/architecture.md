@@ -6,6 +6,19 @@
 2. **Native companion (future):** optional locally installed process reached through Chrome Native Messaging. It owns interaction with an installed proxy engine or platform networking service.
 3. **Mikan panel/API (future integration):** subscription and account data, subject to a separately documented API contract and explicit authentication design.
 
+## Local profile model
+
+The current client stores profile metadata in `chrome.storage.local`:
+
+- `id`: locally generated UUID
+- `name`: user-defined display name
+- `type`: `subscription` or `manual`
+- `note`: optional user-defined note
+- `createdAt`: ISO timestamp
+- `activeProfileId`: ID of the selected profile, stored separately
+
+This is not yet a Mikan subscription parser or a connection configuration. No subscription URL, access token, credential, or server secret is collected by the current profile form. The exact Mikan subscription payload and authentication contract must be confirmed before implementing import or synchronization.
+
 ## Security boundary
 
 The extension is not a VPN engine. Chrome extensions cannot create a general-purpose VLESS, VMess, or Trojan system tunnel. A native companion or an existing local client is required for tunnel operations.
@@ -16,6 +29,7 @@ The extension must not assume a particular local daemon API. Before implementati
 
 - UI requests extension state from the service worker.
 - Service worker reads extension-owned configuration from `chrome.storage.local`.
+- Profile metadata is managed locally by the options page.
 - Future native messages pass through a single adapter with strict schema validation.
 - UI renders only normalized status data; it does not parse arbitrary daemon output.
 
