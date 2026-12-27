@@ -27,7 +27,17 @@ This does not yet prove cleanup after a forced host crash, OS shutdown, power lo
 
 1. Engine version pinning and compatibility tests on Windows, macOS, and Linux.
 2. Engine-specific readiness probes and a real traffic test before showing Connected.
-3. Proxy listener selection and explicit user-controlled browser/OS proxy routing.
+3. Full proxy semantics and fail-closed behavior for Chrome routing, including proxy failure and unsupported protocols.
 4. Cross-platform forced-termination handling, especially Windows Job Objects.
 5. Tests for host EOF, abrupt host termination, engine crash, duplicate connect, stop timeout, and restart recovery.
 6. Signed/notarized companion packages and real OS smoke tests.
+
+
+## Chrome proxy ownership and rollback
+
+- The extension records the previous Chrome proxy setting before applying its loopback endpoint.
+- If the extension already owned a proxy setting, its exact previous value is restored. Otherwise the extension clears only its own override, returning control to the lower-priority browser setting.
+- Cleanup checks both Chrome's current `levelOfControl` and the exact endpoint installed by this extension. It does not overwrite a setting after policy or another extension has taken control.
+- Upgrade cleanup handles older state records without a rollback snapshot only when the current setting still exactly matches the endpoint recorded by that older extension version.
+- These checks reduce accidental settings loss; real Chrome integration tests are still required across supported versions and policy configurations.
+- Chrome's proxy API does not provide a complete system VPN. Unsupported traffic may bypass the browser proxy, and proxy failure behavior must be tested before describing the mode as fail-closed.
