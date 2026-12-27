@@ -1,7 +1,7 @@
 import { MESSAGE } from "./shared/protocol.js";
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const existing = await chrome.storage.local.get(["settings", "profiles"]);
+  const existing = await chrome.storage.local.get(["settings", "profiles", "activeProfileId"]);
   await chrome.storage.local.set({
     settings: existing.settings ?? { nativeHostEnabled: false },
     profiles: existing.profiles ?? []
