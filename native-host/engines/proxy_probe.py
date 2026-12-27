@@ -176,7 +176,7 @@ def _read_headers(connection, limit=8192):
     return bytes(data).split(marker, 1)[0]
 
 
-def _open_proxy_tunnel(endpoint, timeout, target_host=EGRESS_CHECK_HOST):
+def _open_proxy_tunnel(endpoint, timeout, target_host=target_host):
     connection = socket.create_connection((endpoint.host, endpoint.port), timeout=timeout)
     connection.settimeout(timeout)
     try:
@@ -198,8 +198,8 @@ def _open_proxy_tunnel(endpoint, timeout, target_host=EGRESS_CHECK_HOST):
             _recv_exact(connection, address_length + 2)
         elif endpoint.scheme == "http":
             request = (
-                "CONNECT " + EGRESS_CHECK_HOST + ":443 HTTP/1.1\r\n"
-                "Host: " + EGRESS_CHECK_HOST + ":443\r\n"
+                "CONNECT " + target_host + ":443 HTTP/1.1\r\n"
+                "Host: " + target_host + ":443\r\n"
                 "Proxy-Connection: keep-alive\r\n\r\n"
             ).encode("ascii")
             connection.sendall(request)
