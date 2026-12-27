@@ -24,6 +24,10 @@ class NativeHostTests(unittest.TestCase):
         result = host.handle_message({"version": 1, "requestId": "test-3", "type": "CONNECT"})
         self.assertEqual(result["error"], "unsupported_command")
 
+    def test_extra_fields_rejected(self):
+        result = host.handle_message({"version": 1, "requestId": "test-extra", "type": "PING", "secret": "ignored"})
+        self.assertEqual(result["error"], "invalid_request")
+
     def test_version_mismatch_rejected(self):
         result = host.handle_message({"version": 2, "requestId": "test-4", "type": "PING"})
         self.assertEqual(result["error"], "unsupported_version")
