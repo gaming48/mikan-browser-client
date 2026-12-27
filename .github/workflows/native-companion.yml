@@ -30,8 +30,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install packager
-        run: python -m pip install --upgrade pyinstaller
+      - name: Install packager and native host dependencies
+        run: python -m pip install --upgrade pyinstaller && python -m pip install -r native-host/requirements.txt
       - name: Build native host
         run: pyinstaller --noconfirm --clean --onefile --name mikan-native-host --paths native-host native-host/host.py
       - name: Build installer
