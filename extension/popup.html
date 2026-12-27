@@ -19,8 +19,13 @@
         <div class="status-line"><span class="status-dot" id="statusDot"></span><span id="statusText">Checking status…</span></div>
         <p id="profileName" class="muted">No active profile</p>
         <button id="connectButton" class="primary" type="button" disabled>Connect</button>
-        <p class="notice" id="notice">A local companion is required for tunnel control.</p>
+        <p class="notice" id="notice">Checking local companion…</p>
       </div>
+    </section>
+    <section class="engine-card" aria-labelledby="engineHeading">
+      <div class="engine-heading"><strong id="engineHeading">Local engines</strong><span id="companionState">Checking…</span></div>
+      <ul id="engineList" class="engine-list"><li>Checking availability…</li></ul>
+      <p class="engine-footnote">Detection does not verify engine versions or mean a tunnel is active.</p>
     </section>
     <section class="metrics">
       <div class="metric"><span class="muted">Traffic used</span><strong id="trafficUsed">—</strong></div>
