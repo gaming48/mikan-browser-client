@@ -1,20 +1,30 @@
 # Development
 
-## Load in Chrome
+## Load the extension
 
-1. Open `chrome://extensions`.
-2. Enable Developer mode.
+1. Open `chrome://extensions` in Chrome.
+2. Enable **Developer mode**.
 3. Select **Load unpacked**.
 4. Choose the repository's `extension/` directory.
+5. Open the Mikan toolbar popup and then open **Settings**.
 
-## Current scope
+## Current profile-management checks
 
-The initial UI and local settings scaffold are intentionally non-functional for tunnel control. Connection buttons remain disabled until a real companion integration is designed and tested.
+- Add a profile with a unique name and each available profile type.
+- Confirm the new profile appears in the list and the profile count increments.
+- Add a second profile and set it active.
+- Reload the options page and confirm the selected profile remains active.
+- Remove the active profile and confirm another remaining profile becomes active, or no profile is selected when the list is empty.
+- Try adding a duplicate name with different letter casing; it should be rejected.
+- Confirm profile names and notes are rendered as text, not interpreted as HTML.
+- Open the toolbar popup and confirm it displays the active profile name.
+- Confirm no subscription URL, token, or credential is required by this metadata-only form.
 
-## Contribution workflow
+## Not implemented yet
 
-- Work in a feature branch.
-- Keep commits focused and descriptive.
-- Do not commit credentials, real subscription links, tokens, private keys, or user traffic data.
-- Document new permissions and security implications in the same pull request.
-- Add tests for parsers and message-boundary validation before enabling imports or native messaging.
+- Mikan subscription import, refresh, and parsing.
+- Authentication with a Mikan panel/API.
+- Native Messaging host installation or protocol.
+- Real connect/disconnect operations and live traffic statistics.
+
+Do not treat the displayed connection state or profile metadata as proof of an active network tunnel.
