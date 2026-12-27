@@ -130,3 +130,12 @@ Commands are fixed:
 - mihomo: `mihomo -t -f <temporary-file>`
 
 This is a validation primitive, not a CONNECT operation. It does not install engines, fetch subscriptions, transform formats, persist configs, or start a tunnel. A format-specific adapter must produce the exact target engine configuration before calling this command. Version pinning and actual supported-version verification remain future work.
+
+
+## Transient Mikan format fetch and engine validation
+
+The extension now has an explicit per-subscription validation action for each engine. It requests the subscription with the documented `format=singbox` or `format=mihomo` URL parameter, retaining the subscription URL's existing query parameters. The mihomo path requires a YAML response content type; the sing-box path requires JSON with an `outbounds` array before invoking the local validator.
+
+The response is read with a 2 MiB bound and a 15-second timeout. The raw configuration exists only in the options page's memory and in the transient extension-to-companion Native Messaging request. It is not written to extension storage, included in UI text, or returned by the companion. The companion validates with the installed engine's fixed check command and returns only a status code.
+
+This request is read-only at the panel level and does not send an `X-Hwid`, bind a device, start a process other than the validator, stage a persistent config, or establish a tunnel. A successful result means only that the installed engine's current check command accepted that configuration; engine version compatibility is not yet pinned or verified. An administrator response rule may override the requested format; the client rejects an unexpected format rather than silently treating it as the requested one.
