@@ -27,4 +27,4 @@ browser_proxy_active means the local engine process is alive, a loopback proxy l
 
 ## Remote egress check
 
-The manual **Verify remote route** action sends an HTTPS request through the selected local proxy to `connectivitycheck.gstatic.com/generate_204`. It validates the TLS certificate and hostname and accepts only HTTP 204. It stores a timestamp and boolean result, not response content. This is a point-in-time check to one destination; it is not a full tunnel/leak test.
+The manual **Verify proxy egress** action sends an HTTPS request through the selected local proxy to `connectivitycheck.gstatic.com/generate_204`. It validates the TLS certificate and hostname and accepts only HTTP 204. It stores a timestamp and boolean result, not response content. This is a point-in-time check to one destination; it is not a full tunnel/leak test.
