@@ -168,48 +168,70 @@ async function runScheduledSync() {
   }
 }
 
+let nativePort = null;
+const nativePending = new Map();
+
+function ensureNativePort() {
+  if (nativePort) return nativePort;
+  const port = chrome.runtime.connectNative(NATIVE_HOST);
+  nativePort = port;
+  port.onMessage.addListener((response) => {
+    const pending = nativePending.get(response?.requestId);
+    if (!pending) return;
+    if (response?.version !== NATIVE_PROTOCOL_VERSION) {
+      nativePending.delete(response.requestId);
+      clearTimeout(pending.timeout);
+      pending.reject(new Error("Local companion returned an invalid protocol version."));
+      return;
+    }
+    const expected = {
+      PING: "PONG", GET_STATUS: "STATUS", VALIDATE_CONFIG: "VALIDATION",
+      CONNECT: "CONNECT_RESULT", DISCONNECT: "DISCONNECT_RESULT"
+    }[pending.type];
+    if (response.type === "error") {
+      nativePending.delete(response.requestId);
+      clearTimeout(pending.timeout);
+      const code = typeof response.error === "string" && /^[a-z0-9_]{1,64}$/.test(response.error)
+        ? response.error : "companion_error";
+      pending.reject(new Error("Local companion rejected the request (" + code + ")."));
+      return;
+    }
+    if (response.type !== expected) {
+      nativePending.delete(response.requestId);
+      clearTimeout(pending.timeout);
+      pending.reject(new Error("Local companion returned an unexpected response."));
+      return;
+    }
+    nativePending.delete(response.requestId);
+    clearTimeout(pending.timeout);
+    pending.resolve(response);
+  });
+  port.onDisconnect.addListener(() => {
+    const reason = chrome.runtime.lastError?.message;
+    if (nativePort === port) nativePort = null;
+    for (const [requestId, pending] of nativePending) {
+      clearTimeout(pending.timeout);
+      pending.reject(new Error(reason ? "Local companion unavailable: " + reason : "Local companion disconnected."));
+      nativePending.delete(requestId);
+    }
+  });
+  return port;
+}
+
 function requestNative(type, payload = {}) {
   return new Promise((resolve, reject) => {
-    let settled = false;
-    let port;
     const requestId = crypto.randomUUID();
-    const finish = (error, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      try { port?.disconnect(); } catch {}
-      if (error) reject(error);
-      else resolve(value);
-    };
-    const timeout = setTimeout(() => finish(new Error("Local companion timed out.")), type === "VALIDATE_CONFIG" ? 15000 : 4000);
+    const timeout = setTimeout(() => {
+      nativePending.delete(requestId);
+      reject(new Error("Local companion timed out."));
+    }, type === "VALIDATE_CONFIG" || type === "CONNECT" ? 20000 : 5000);
+    nativePending.set(requestId, { resolve, reject, timeout, type });
     try {
-      port = chrome.runtime.connectNative(NATIVE_HOST);
-      port.onMessage.addListener((response) => {
-        if (response?.version !== NATIVE_PROTOCOL_VERSION || response?.requestId !== requestId) {
-          finish(new Error("Local companion returned an invalid response."));
-          return;
-        }
-        if (response.type === "error") {
-          const code = typeof response.error === "string" && /^[a-z0-9_]{1,64}$/.test(response.error)
-            ? response.error
-            : "companion_error";
-          finish(new Error("Local companion rejected the request (" + code + ")."));
-          return;
-        }
-        const expectedType = type === "PING" ? "PONG" : type === "GET_STATUS" ? "STATUS" : "VALIDATION";
-        if (response.type !== expectedType) {
-          finish(new Error("Local companion returned an unexpected response."));
-          return;
-        }
-        finish(null, response);
-      });
-      port.onDisconnect.addListener(() => {
-        const reason = chrome.runtime.lastError?.message;
-        finish(new Error(reason ? "Local companion unavailable: " + reason : "Local companion disconnected."));
-      });
-      port.postMessage({ version: NATIVE_PROTOCOL_VERSION, requestId, type, ...payload });
+      ensureNativePort().postMessage({ version: NATIVE_PROTOCOL_VERSION, requestId, type, ...payload });
     } catch {
-      finish(new Error("Local companion is not installed or could not be started."));
+      nativePending.delete(requestId);
+      clearTimeout(timeout);
+      reject(new Error("Local companion is not installed or could not be started."));
     }
   });
 }
@@ -244,6 +266,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       (result) => sendResponse({ ok: true, validation: { ok: result.ok === true, code: result.code } }),
       (error) => sendResponse({ ok: false, error: error.message })
     );
+    return true;
+  }
+  if (message?.type === MESSAGE.NATIVE_CONNECT) {
+    if (!["sing-box", "mihomo"].includes(message.engine) || typeof message.config !== "string" || new TextEncoder().encode(message.config).byteLength > 2 * 1024 * 1024) {
+      sendResponse({ ok: false, error: "Invalid or oversized engine configuration." });
+      return false;
+    }
+    requestNative("CONNECT", { engine: message.engine, config: message.config }).then(async (result) => {
+      const connectionState = result.ok
+        ? { status: "engine_running", engine: result.engine, note: "Process started; network readiness is not verified." }
+        : { status: "error", code: result.code || "connect_failed" };
+      await chrome.storage.local.set({ connectionState });
+      sendResponse({ ok: result.ok === true, result: { status: result.status, engine: result.engine, code: result.code } });
+    }, (error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message?.type === MESSAGE.NATIVE_DISCONNECT) {
+    requestNative("DISCONNECT").then(async (result) => {
+      const connectionState = result.ok
+        ? { status: "disconnected" }
+        : { status: "error", code: result.code || "disconnect_failed" };
+      await chrome.storage.local.set({ connectionState });
+      sendResponse({ ok: result.ok === true, result: { status: result.status, code: result.code } });
+    }, (error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
   if (message?.type === MESSAGE.NATIVE_STATUS) {
