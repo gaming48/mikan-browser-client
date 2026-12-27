@@ -89,7 +89,7 @@ def handle_message(message, manager=None):
         "CONNECT": {"version", "requestId", "type", "engine", "config"},
         "DISCONNECT": {"version", "requestId", "type"},
     }
-    if command not in allowed or set(message) != allowed[command]:
+    if not isinstance(command, str) or command not in allowed or set(message) != allowed[command]:
         request_id = message.get("requestId") if isinstance(message.get("requestId"), str) else None
         return {**_base_response(request_id, "error"), "error": "invalid_request"}
     request_id = message.get("requestId")
