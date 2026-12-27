@@ -41,6 +41,7 @@ class EngineProcessManager:
         self._engine = None
         self._config_path = None
         self._config_digest = None
+        self.proxy_endpoint = None
 
     def _remove_config(self):
         path, self._config_path = self._config_path, None
@@ -56,6 +57,7 @@ class EngineProcessManager:
         self._process = None
         self._engine = None
         self._config_digest = None
+        self.proxy_endpoint = None
         self._remove_config()
 
     def status(self) -> ProcessState:
