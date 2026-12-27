@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Mikan Native Messaging host with bounded, secret-safe config validation."""
+"""Mikan Native Messaging host with session-scoped engine supervision."""
 import json
+import re
+import shutil
 import struct
 import sys
-import shutil
 
 from engines.registry import ADAPTERS, detect_engines
+from engines.process_manager import EngineProcessManager
 
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 3 * 1024 * 1024
 MAX_CONFIG_BYTES = 2 * 1024 * 1024
-HOST_VERSION = "0.2.0"
+HOST_VERSION = "0.3.0"
+ENGINE_BY_NAME = {adapter.name: adapter for adapter in ADAPTERS}
+PROCESS_MANAGER = EngineProcessManager()
 
 
 def read_message(stream):
@@ -30,81 +34,121 @@ def read_message(stream):
 
 def write_message(stream, message):
     payload = json.dumps(message, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-    if len(payload) > MAX_MESSAGE_BYTES:
+    if len(payload) > 1024 * 1024:
         raise ValueError("response too large")
     stream.write(struct.pack("<I", len(payload)))
     stream.write(payload)
     stream.flush()
 
 
-def handle_message(message):
+def _base_response(request_id, kind):
+    return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": kind}
+
+
+def _is_tun_config(engine_name, config_text):
+    if engine_name == "sing-box":
+        try:
+            config = json.loads(config_text)
+        except (TypeError, json.JSONDecodeError):
+            return True
+        inbounds = config.get("inbounds", []) if isinstance(config, dict) else []
+        if not isinstance(inbounds, list):
+            return True
+        return any(isinstance(item, dict) and item.get("type") == "tun" for item in inbounds)
+    return bool(re.search(r"(?m)^\s*tun\s*:", config_text))
+
+
+def _status_response(request_id, manager):
+    state = manager.status()
+    detected = detect_engines()
+    available = next((item for item in detected if item.available), None)
+    if state.status == "running":
+        connection = {"status": "engine_running", "message": "Engine process is running; network readiness and traffic routing are not verified."}
+    elif state.status == "error":
+        connection = {"status": "error", "message": "Engine process exited or requires attention.", "code": state.code}
+    else:
+        connection = {"status": "stopped", "message": "No engine process is managed by this companion session."}
+    return {
+        **_base_response(request_id, "STATUS"),
+        "hostVersion": HOST_VERSION,
+        "engine": {"available": available is not None, "name": available.name if available else None, "versionVerified": False},
+        "engines": [{"name": item.name, "available": item.available, "versionVerified": False} for item in detected],
+        "connection": connection
+    }
+
+
+def handle_message(message, manager=None):
+    manager = manager or PROCESS_MANAGER
     if not isinstance(message, dict):
         return {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_request"}
-    if set(message.keys()) not in (
-        {"version", "requestId", "type"},
-        {"version", "requestId", "type", "engine", "config"},
-    ):
-        return {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_request"}
+    command = message.get("type")
+    allowed = {
+        "PING": {"version", "requestId", "type"},
+        "GET_STATUS": {"version", "requestId", "type"},
+        "VALIDATE_CONFIG": {"version", "requestId", "type", "engine", "config"},
+        "CONNECT": {"version", "requestId", "type", "engine", "config"},
+        "DISCONNECT": {"version", "requestId", "type"},
+    }
+    if command not in allowed or set(message) != allowed[command]:
+        request_id = message.get("requestId") if isinstance(message.get("requestId"), str) else None
+        return {**_base_response(request_id, "error"), "error": "invalid_request"}
     request_id = message.get("requestId")
     if not isinstance(request_id, str) or not (1 <= len(request_id) <= 64):
         return {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_request"}
-    if not isinstance(message.get("type"), str):
-        return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
     if message.get("version") != PROTOCOL_VERSION:
-        return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "unsupported_version"}
-    command = message["type"]
+        return {**_base_response(request_id, "error"), "error": "unsupported_version"}
     if command == "PING":
-        if len(message) != 3:
-            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
-        return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "PONG", "hostVersion": HOST_VERSION}
+        return {**_base_response(request_id, "PONG"), "hostVersion": HOST_VERSION}
     if command == "GET_STATUS":
-        if len(message) != 3:
-            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
-        detected = detect_engines()
-        available = next((item for item in detected if item.available), None)
-        return {
-            "version": PROTOCOL_VERSION, "requestId": request_id, "type": "STATUS", "hostVersion": HOST_VERSION,
-            "engine": {"available": available is not None, "name": available.name if available else None, "versionVerified": False},
-            "engines": [{"name": item.name, "available": item.available, "versionVerified": False} for item in detected],
-            "connection": {"status": "unsupported", "message": "Engine discovery is read-only; tunnel control is not implemented."}
-        }
+        return _status_response(request_id, manager)
+    if command == "DISCONNECT":
+        state = manager.stop()
+        return {**_base_response(request_id, "DISCONNECT_RESULT"), "ok": state.status == "stopped", "status": state.status, "code": state.code}
+
+    engine_name, config_text = message.get("engine"), message.get("config")
+    if engine_name not in ENGINE_BY_NAME or not isinstance(config_text, str):
+        return {**_base_response(request_id, "error"), "error": "invalid_request"}
+    try:
+        config_size = len(config_text.encode("utf-8"))
+    except UnicodeEncodeError:
+        return {**_base_response(request_id, "error"), "error": "invalid_config_encoding"}
+    if config_size > MAX_CONFIG_BYTES:
+        return {**_base_response(request_id, "error"), "error": "config_too_large"}
+
+    adapter = ENGINE_BY_NAME[engine_name]
+    detection = adapter.detect(shutil.which)
+    if not detection.executable:
+        return {**_base_response(request_id, "CONNECT_RESULT" if command == "CONNECT" else "VALIDATION"), "ok": False, "code": "engine_unavailable"}
     if command == "VALIDATE_CONFIG":
-        if set(message) != {"version", "requestId", "type", "engine", "config"}:
-            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
-        engine_name, config_text = message.get("engine"), message.get("config")
-        if engine_name not in ("sing-box", "mihomo") or not isinstance(config_text, str):
-            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
-        try:
-            config_size = len(config_text.encode("utf-8"))
-        except UnicodeEncodeError:
-            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "VALIDATION", "ok": False, "code": "invalid_config_encoding"}
-        if config_size > MAX_CONFIG_BYTES:
-            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "config_too_large"}
-        adapter = next(item for item in ADAPTERS if item.name == engine_name)
-        detection = adapter.detect(shutil.which)
-        if not detection.executable:
-            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "VALIDATION", "ok": False, "code": "engine_unavailable"}
         result = adapter.validate(detection.executable, config_text)
-        return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "VALIDATION", "ok": result.ok, "code": result.code}
-    return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "unsupported_command"}
+        return {**_base_response(request_id, "VALIDATION"), "ok": result.ok, "code": result.code}
+    if _is_tun_config(engine_name, config_text):
+        return {**_base_response(request_id, "CONNECT_RESULT"), "ok": False, "code": "tun_mode_not_supported"}
+    validation = adapter.validate(detection.executable, config_text)
+    if not validation.ok:
+        return {**_base_response(request_id, "CONNECT_RESULT"), "ok": False, "code": validation.code}
+    state = manager.start(adapter, detection.executable, config_text)
+    return {**_base_response(request_id, "CONNECT_RESULT"), "ok": state.status == "running", "status": state.status, "engine": state.engine, "code": state.code, "pid": state.pid}
 
 
 def main():
     source, sink = sys.stdin.buffer, sys.stdout.buffer
-    while True:
-        try:
-            request = read_message(source)
-            if request is None:
-                return 0
-            response = handle_message(request)
-            write_message(sink, response)
-        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+    try:
+        while True:
             try:
-                write_message(sink, {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_message"})
+                request = read_message(source)
+                if request is None:
+                    return 0
+                write_message(sink, handle_message(request))
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                try:
+                    write_message(sink, {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_message"})
+                except Exception:
+                    return 1
             except Exception:
                 return 1
-        except Exception:
-            return 1
+    finally:
+        PROCESS_MANAGER.close()
 
 
 if __name__ == "__main__":
