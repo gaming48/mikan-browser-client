@@ -18,6 +18,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         ok: true,
         settings: config.settings ?? { nativeHostEnabled: false },
         profiles: config.profiles ?? [],
+        activeProfileId: config.activeProfileId ?? null,
         connectionState: state.connectionState ?? { status: "disconnected" }
       });
     }).catch((error) => sendResponse({ ok: false, error: error.message }));
