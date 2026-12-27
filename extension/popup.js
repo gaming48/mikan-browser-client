@@ -26,7 +26,7 @@ async function loadState() {
   if (!response?.ok) throw new Error(response?.error ?? "Unable to load extension state");
   const state = response.connectionState;
   const activeProfile = response.profiles.find(profile => profile.id === response.activeProfileId);
-  const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Disconnected", error: "Connection error", unsupported: "Tunnel control unavailable", engine_running: "Engine process running · browser proxy not active", browser_proxy_active: "Browser proxy active · upstream unverified" };
+  const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Disconnected", error: "Connection error", unsupported: "Tunnel control unavailable", engine_running: "Engine process running · browser proxy not active", browser_proxy_active: "Chrome HTTP(S) proxy active · upstream unverified" };
   $("statusText").textContent = labels[state.status] ?? "Status unavailable";
   $("statusDot").classList.toggle("connected", state.status === "connected");
   $("statusDot").classList.toggle("proxy-active", state.status === "browser_proxy_active");
@@ -50,7 +50,7 @@ async function loadState() {
     $("companionState").textContent = "Reachable";
     renderEngines(native.engines);
     if (native.status?.status === "engine_running" && native.proxyActive === true) {
-      $("statusText").textContent = "Browser proxy active · upstream unverified";
+      $("statusText").textContent = "Chrome HTTP(S) proxy active · upstream unverified";
       $("statusDot").classList.remove("connected");
       $("statusDot").classList.add("proxy-active");
     } else if (native.status?.status === "engine_running") {
