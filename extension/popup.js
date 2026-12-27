@@ -55,7 +55,7 @@ async function loadState() {
       $("notice").textContent = native?.error ?? t("popup.companionUnreachable");
       return;
     }
-    $("companionState").textContent = "Reachable";
+    $("companionState").textContent = t("popup.reachable");
     renderEngines(native.engines);
     if (state.status === "proxy_error") {
       $("statusText").textContent = t("popup.proxyError");
