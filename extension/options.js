@@ -164,6 +164,7 @@ async function fetchSubscription(rawUrl) {
     const parsed = parseSubscription(body);
     return {
       format: parsed.format,
+      connVersion: response.headers.get("x-mikan-conn")?.slice(0, 64) || null,
       serverCount: parsed.count,
       servers: parsed.entries,
       title: response.headers.get("profile-title")?.slice(0, 120) || url.hostname,
@@ -199,7 +200,7 @@ async function fetchMikanJson(url, timeoutMs = 12000) {
     if (response.status === 404) throw new Error("This Mikan panel does not expose the app API (404). Subscription refresh remains available.");
     if (response.status === 429) {
       const retry = response.headers.get("retry-after");
-      throw new Error("Mikan API rate limit reached. Try again in " + (retry && /^\\d+$/.test(retry) ? retry + " seconds." : "a little while."));
+      throw new Error("Mikan API rate limit reached. Try again in " + (retry && /^\d+$/.test(retry) ? retry + " seconds." : "a little while."));
     }
     if (!response.ok) throw new Error("Mikan app API returned HTTP " + response.status + ".");
     const text = assertAppResponseSize(await response.text());
@@ -308,8 +309,19 @@ async function renderSubscriptions() {
       ? " · " + formatBytes(usage.download) + " / " + formatBytes(usage.total)
       : "";
     const configText = subscription.format ? " · " + subscription.format + " · " + (subscription.serverCount ?? 0) + " servers" : "";
-    meta.textContent = "Last checked: " + fetched + configText + usageText;
+    const account = subscription.appState;
+    const accountText = account ? " · " + account.state + (account.plan?.name ? " · " + account.plan.name : "") : "";
+    meta.textContent = "Last checked: " + fetched + configText + usageText + accountText;
     details.append(title, meta);
+    if (account) {
+      const accountMeta = document.createElement("p");
+      const used = account.traffic.up !== null && account.traffic.down !== null ? account.traffic.up + account.traffic.down : null;
+      const trafficText = used !== null ? "Traffic: " + formatBytes(used) + (account.traffic.limit !== null ? " / " + formatBytes(account.traffic.limit) : "") : null;
+      const expiryText = account.expiresAt ? "Expires: " + new Date(account.expiresAt).toLocaleString() : null;
+      const devicesText = account.devices ? "Devices: " + (account.devices.count ?? "—") + (account.devices.limit !== null ? " / " + account.devices.limit : "") : null;
+      accountMeta.textContent = [trafficText, expiryText, devicesText].filter(Boolean).join(" · ");
+      details.append(accountMeta);
+    }
     if (Array.isArray(subscription.servers) && subscription.servers.length) {
       const serverDetails = document.createElement("details");
       const summary = document.createElement("summary");
@@ -331,6 +343,12 @@ async function renderSubscriptions() {
     refresh.textContent = "Refresh";
     refresh.addEventListener("click", () => refreshSubscription(profile.id, refresh, meta));
     actions.append(refresh);
+    const sync = document.createElement("button");
+    sync.type = "button";
+    sync.className = "small-button";
+    sync.textContent = "Sync Mikan";
+    sync.addEventListener("click", () => syncMikanSubscription(profile.id, sync, meta));
+    actions.append(sync);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "small-button danger";
