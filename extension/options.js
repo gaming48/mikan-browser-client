@@ -311,8 +311,8 @@ async function renderSubscriptions() {
       : "";
     const configText = subscription.format ? " · " + subscription.format + " · " + (subscription.serverCount ?? 0) + " servers" : "";
     const account = subscription.appState;
-    const accountText = account ? " · " + account.state + (account.plan?.name ? " · " + account.plan.name : "") : "";
-    meta.textContent = "Last checked: " + fetched + configText + usageText + accountText;
+    const accountText = account ? " · " + account.state + (account.plan?.name ? " · " + account.plan.name : "") : "";\n    const backgroundText = subscription.lastBackgroundSyncError ? " · Background sync: " + subscription.lastBackgroundSyncError : (subscription.lastBackgroundSyncAt ? " · Background sync: " + new Date(subscription.lastBackgroundSyncAt).toLocaleString() : "");
+    meta.textContent = "Last checked: " + fetched + configText + usageText + accountText + backgroundText;
     details.append(title, meta);
     if (account) {
       const accountMeta = document.createElement("p");
