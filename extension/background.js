@@ -15,6 +15,7 @@ function requestNative(type) {
   return new Promise((resolve, reject) => {
     let settled = false;
     let port;
+    const requestId = crypto.randomUUID();
     const finish = (error, value) => {
       if (settled) return;
       settled = true;
@@ -48,7 +49,6 @@ function requestNative(type) {
   });
 }
 
-const requestIdFor = () => crypto.randomUUID();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
