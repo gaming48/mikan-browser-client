@@ -83,3 +83,10 @@ The `Native companion packages` workflow builds separate host and installer exec
 The installer copies the host into a stable per-user application-data directory, writes a Native Messaging manifest containing only the supplied extension origin, and registers it for the current user (Windows: HKCU; macOS/Linux: the Chrome per-user manifest directory). No administrator privileges are requested. Uninstall with `mikan-native-host-installer uninstall`; this removes the registration, manifest, and installed host binary.
 
 Do not use a package from an untrusted source. These artifacts are not code-signed, notarized, or auto-updated. The extension's native host ID must match the extension ID exactly. This installer does not install sing-box or mihomo. The current session-scoped process commands are a development milestone and are not a production VPN connection.
+
+
+## Remote egress verification
+
+While a managed engine session is active, the extension offers **Verify remote route**. The companion opens a connection through the selected loopback proxy to `connectivitycheck.gstatic.com:443`, validates the TLS certificate and hostname, and requests `/generate_204`. Only the HTTP 204 status is evaluated; response bodies, subscription URLs, node addresses, and configuration data are not returned or logged.
+
+A successful check proves that this one fixed HTTPS destination was reachable through the local proxy at the time of the check. It does not prove that every destination, browser protocol, or Chrome request uses the proxy. The check requires outbound access to the fixed connectivity-check host and can fail if that host is blocked.
