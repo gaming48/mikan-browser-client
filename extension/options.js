@@ -138,10 +138,7 @@ async function readLimitedBody(response, limit = 2 * 1024 * 1024) {
 }
 
 async function fetchSubscription(rawUrl) {
-  const url = validateSubscriptionUrl(rawUrl);
-  const originPattern = "https://" + url.hostname + "/*";
-  const granted = await chrome.permissions.request({ origins: [originPattern] });
-  if (!granted) throw new Error("Permission to access this subscription host was not granted.");
+  const url = rawUrl instanceof URL ? rawUrl : validateSubscriptionUrl(rawUrl);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
@@ -302,11 +299,15 @@ subscriptionForm.addEventListener("submit", async (event) => {
   button.disabled = true;
   subscriptionMessage.textContent = "Requesting host permission and checking subscription…";
   try {
+    const url = validateSubscriptionUrl(rawUrl);
+    const originPattern = "https://" + url.hostname + "/*";
+    const granted = await chrome.permissions.request({ origins: [originPattern] });
+    if (!granted) throw new Error("Permission to access this subscription host was not granted.");
     const state = await readState();
     if (state.profiles.some(profile => profile.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
       throw new Error("A profile with this name already exists.");
     }
-    const metadata = await fetchSubscription(rawUrl);
+    const metadata = await fetchSubscription(url);
     const profile = { id: crypto.randomUUID(), name, type: "subscription", note: "", createdAt: new Date().toISOString() };
     await chrome.storage.local.set({
       profiles: [...state.profiles, profile],
