@@ -37,6 +37,12 @@
         <input id="nativeHostEnabled" type="checkbox" aria-label="Enable local companion integration">
       </div>
     </section>
+    <section class="settings-card">
+      <strong>Local companion connection</strong>
+      <p class="muted">Test whether the separately installed Native Messaging host can be reached. This does not start a VPN connection.</p>
+      <button id="testCompanionButton" class="secondary" type="button">Test local companion</button>
+      <p id="companionMessage" role="status" class="form-message"></p>
+    </section>
     <button id="saveButton" class="secondary" type="button">Save settings</button>
     <p id="saveMessage" role="status"></p>
   </main>
