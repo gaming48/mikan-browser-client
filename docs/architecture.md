@@ -3,7 +3,7 @@
 ## Components
 
 1. **Chrome extension (Manifest V3):** popup and options UI, local preferences, profile metadata, and status presentation.
-2. **Native companion:** per-user installed process reached through Chrome Native Messaging. It performs read-only engine discovery and transient config validation. Tunnel lifecycle operations remain out of scope.
+2. **Native companion:** per-user installed process reached through Chrome Native Messaging. It performs engine discovery, transient config validation, and session-scoped foreground process start/stop. TUN, OS proxy changes, route/DNS changes, and traffic-readiness claims remain out of scope.
 3. **Mikan panel/API:** subscription and account metadata through the documented read-only subscription and app API flows.
 
 ## Local profile model
@@ -30,9 +30,9 @@ The extension must not assume a particular local daemon API. Before implementati
 - UI requests extension state from the service worker.
 - Service worker reads extension-owned configuration from `chrome.storage.local`.
 - Profile metadata is managed locally by the options page.
-- Native messages pass through a versioned, strict-schema adapter; config validation uses fixed, non-shell engine commands and transient files.
+- Native messages pass through a versioned, strict-schema adapter; validation and startup use fixed, non-shell engine commands and transient files. A persistent Native Messaging session owns the engine process and cleans it up on normal host shutdown.
 - UI renders only normalized status data; it does not parse arbitrary daemon output.
 
 ## Permissions
 
-The manifest requests `storage` and `nativeMessaging`. Native Messaging is used only for explicit health/status requests to the fixed host name; no web-accessible localhost endpoint or broad host permissions are requested. Reassess permissions whenever a feature is added.
+The manifest requests `storage` and `nativeMessaging`. Native Messaging is used for explicit status, validation, and session-scoped process lifecycle requests to the fixed host name; no web-accessible localhost endpoint or broad host permissions are requested. Reassess permissions whenever a feature is added.
