@@ -1,3 +1,4 @@
+import { applyTranslations, getLanguage, setLanguagePreference } from "./shared/i18n.js";
 import { parseSubscription } from "./shared/config-parser.js";
 import { assessEngineCompatibility } from "./shared/engine-compat.js";
 import { appEndpoint, assertAppResponseSize, normalizeAppState, parseChangesResponse } from "./shared/mikan-api.js";
@@ -10,6 +11,7 @@ const formMessage = document.getElementById("formMessage");
 const subscriptionForm = document.getElementById("subscriptionForm");
 const subscriptionMessage = document.getElementById("subscriptionMessage");
 const subscriptionList = document.getElementById("subscriptionList");
+const languagePreference = document.getElementById("languagePreference");
 
 const readState = async () => {
   const data = await chrome.storage.local.get(["settings", "profiles", "activeProfileId", "subscriptions"]);
@@ -507,6 +509,12 @@ async function renderSubscriptions() {
 }
 
 const initial = await readState();
+languagePreference.value = ["system", "en", "ru", "nl"].includes(initial.settings.language) ? initial.settings.language : "system";
+await applyTranslations();
+languagePreference.addEventListener("change", async () => {
+  await setLanguagePreference(languagePreference.value);
+  await applyTranslations();
+});
 toggle.checked = Boolean(initial.settings.nativeHostEnabled);
 await renderProfiles();
 await renderSubscriptions();
