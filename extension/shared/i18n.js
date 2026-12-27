@@ -51,7 +51,7 @@ const messages = {
     "app.companionIntegrationHelp":"Enable the bridge to a separately installed local companion.",
     "app.companionTestHelp":"Test whether the separately installed Native Messaging host can be reached. This does not start a VPN connection.",
     "app.testCompanion":"Test local companion",
-    "app.save":"Save settings"
+    "app.save":"Save settings",
     "app.errorTimeout":"Configuration request timed out.",
     "app.errorValidation":"Configuration validation failed.",
     "app.errorStart":"Engine start failed.",
@@ -128,7 +128,7 @@ const messages = {
     "app.companionIntegrationHelp":"Включить взаимодействие с отдельно установленным локальным компонентом.",
     "app.companionTestHelp":"Проверка связи с отдельно установленным Native Messaging host. VPN-подключение не запускается.",
     "app.testCompanion":"Проверить локальный компонент",
-    "app.save":"Сохранить настройки"
+    "app.save":"Сохранить настройки",
     "app.errorTimeout":"Время ожидания ответа конфигурации истекло.",
     "app.errorValidation":"Не удалось проверить конфигурацию.",
     "app.errorStart":"Не удалось запустить движок.",
