@@ -8,3 +8,6 @@ class SingBoxAdapter(EngineAdapter):
 
     def validation_args(self, executable: str, config_path: str) -> list[str]:
         return [executable, "check", "-c", config_path]
+
+    def start_args(self, executable: str, config_path: str) -> list[str]:
+        return [executable, "run", "-c", config_path]
