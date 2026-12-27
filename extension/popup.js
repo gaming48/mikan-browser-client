@@ -26,9 +26,9 @@ async function loadState() {
   if (!response?.ok) throw new Error(response?.error ?? "Unable to load extension state");
   const state = response.connectionState;
   const activeProfile = response.profiles.find(profile => profile.id === response.activeProfileId);
-  const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Disconnected", error: "Connection error", unsupported: "Tunnel control unavailable", engine_running: "Engine process running · connection unverified" };
+  const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Disconnected", error: "Connection error", unsupported: "Tunnel control unavailable", engine_running: "Engine process running · browser proxy not active", browser_proxy_active: "Browser proxy active · upstream unverified" };
   $("statusText").textContent = labels[state.status] ?? "Status unavailable";
-  $("statusDot").classList.toggle("connected", state.status === "connected");
+  $("statusDot").classList.toggle("connected", state.status === "connected" || state.status === "browser_proxy_active");
   $("profileName").textContent = activeProfile?.name ?? "No active profile selected";
   $("trafficUsed").textContent = state.trafficUsed ?? "—";
   $("subscriptionState").textContent = state.subscriptionState ?? "Not linked";
@@ -47,7 +47,7 @@ async function loadState() {
     $("companionState").textContent = "Reachable";
     renderEngines(native.engines);
     if (native.status?.status === "engine_running") {
-      $("statusText").textContent = "Engine process running · not connected";
+      $("statusText").textContent = "Engine process running · browser proxy not active";
       $("statusDot").classList.remove("connected");
     } else if (native.status?.status === "stopped") {
       $("statusText").textContent = "Disconnected";
