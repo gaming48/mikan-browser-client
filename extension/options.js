@@ -176,6 +176,38 @@ async function fetchSubscription(rawUrl) {
   }
 }
 
+function formatBytes(value) {
+  if (!Number.isFinite(value) || value < 0) return null;
+  if (value < 1024) return value + " B";
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let amount = value / 1024;
+  let unit = units[0];
+  for (let i = 1; amount >= 1024 && i < units.length; i++) {
+    amount /= 1024;
+    unit = units[i];
+  }
+  return amount.toFixed(1) + " " + unit;
+}
+
+async function refreshSubscription(profileId, button, statusNode) {
+  button.disabled = true;
+  statusNode.textContent = "Refreshing…";
+  try {
+    const state = await readState();
+    const saved = state.subscriptions[profileId];
+    if (!saved?.url) throw new Error("Saved subscription URL is missing.");
+    const metadata = await fetchSubscription(saved.url);
+    await chrome.storage.local.set({
+      subscriptions: { ...state.subscriptions, [profileId]: { url: saved.url, ...metadata } }
+    });
+    statusNode.textContent = "Updated just now.";
+    await renderSubscriptions();
+  } catch (error) {
+    statusNode.textContent = error.message || "Refresh failed.";
+    button.disabled = false;
+  }
+}
+
 async function renderSubscriptions() {
   const state = await readState();
   subscriptionList.replaceChildren();
@@ -197,10 +229,20 @@ async function renderSubscriptions() {
     title.textContent = subscription.title || profile.name;
     const meta = document.createElement("p");
     const fetched = subscription.fetchedAt ? new Date(subscription.fetchedAt).toLocaleString() : "Not checked";
-    meta.textContent = "Last checked: " + fetched + " · " + subscription.responseBytes + " bytes";
+    const usage = subscription.userinfo;
+    const usageText = usage?.total && usage.download !== undefined
+      ? " · " + formatBytes(usage.download) + " / " + formatBytes(usage.total)
+      : "";
+    meta.textContent = "Last checked: " + fetched + usageText;
     details.append(title, meta);
     const actions = document.createElement("div");
     actions.className = "profile-actions";
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.className = "small-button";
+    refresh.textContent = "Refresh";
+    refresh.addEventListener("click", () => refreshSubscription(profile.id, refresh, meta));
+    actions.append(refresh);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "small-button danger";
