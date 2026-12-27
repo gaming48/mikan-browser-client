@@ -316,7 +316,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     requestNative("CONNECT", { engine: message.engine, config: message.config }).then(async (result) => {
       const connectionState = result.ok
         ? { status: "engine_running", engine: result.engine, note: "Process started; network readiness is not verified." }
-        : { status: "error", code: result.code || "connect_failed" };
+        : result.code === "another_engine_running"
+          ? { status: "engine_running", engine: result.engine, note: "A different engine configuration is already running; it was left unchanged." }
+          : { status: "error", code: result.code || "connect_failed" };
       await chrome.storage.local.set({ connectionState });
       sendResponse({ ok: result.ok === true, result: { status: result.status, engine: result.engine, code: result.code } });
     }, (error) => sendResponse({ ok: false, error: error.message }));
