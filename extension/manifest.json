@@ -15,5 +15,8 @@
   "permissions": [
     "storage",
     "nativeMessaging"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
   ]
 }
