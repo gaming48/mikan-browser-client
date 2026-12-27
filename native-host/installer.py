@@ -60,14 +60,14 @@ def make_manifest(host_path, extension_id):
 
 def register_windows(manifest_path):
     import winreg
-    key_path = r"Software\Google\Chrome\NativeMessagingHosts\" + HOST_NAME
+    key_path = "Software" + chr(92) + "Google" + chr(92) + "Chrome" + chr(92) + "NativeMessagingHosts" + chr(92) + HOST_NAME
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, None, 0, winreg.REG_SZ, str(manifest_path))
 
 
 def unregister_windows(manifest_path):
     import winreg
-    key_path = r"Software\Google\Chrome\NativeMessagingHosts\" + HOST_NAME
+    key_path = "Software" + chr(92) + "Google" + chr(92) + "Chrome" + chr(92) + "NativeMessagingHosts" + chr(92) + HOST_NAME
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
             registered, _ = winreg.QueryValueEx(key, None)
