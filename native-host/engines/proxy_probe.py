@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import socket
+import ssl
 import time
 from dataclasses import dataclass
 
@@ -146,3 +147,95 @@ def wait_for_proxy(endpoint, timeout=5.0, interval=0.1, probe=probe_proxy, clock
         if clock() >= deadline:
             return False
         sleep(interval)
+
+
+EGRESS_CHECK_HOST = "connectivitycheck.gstatic.com"
+EGRESS_CHECK_PATH = "/generate_204"
+
+
+def _read_headers(connection, limit=8192):
+    data = bytearray()
+    while b"\\r\\n\\r\\n" not in data and len(data) < limit:
+        chunk = connection.recv(min(1024, limit - len(data)))
+        if not chunk:
+            break
+        data.extend(chunk)
+    if b"\\r\\n\\r\\n" not in data:
+        return None
+    return bytes(data).split(b"\\r\\n\\r\\n", 1)[0]
+
+
+def _open_proxy_tunnel(endpoint, timeout):
+    connection = socket.create_connection((endpoint.host, endpoint.port), timeout=timeout)
+    connection.settimeout(timeout)
+    try:
+        if endpoint.scheme == "socks5":
+            connection.sendall(b"\\x05\\x01\\x00")
+            if connection.recv(2) != b"\\x05\\x00":
+                raise OSError("SOCKS5 authentication method unavailable")
+            host = EGRESS_CHECK_HOST.encode("ascii")
+            connection.sendall(b"\\x05\\x01\\x00\\x03" + bytes([len(host)]) + host + (443).to_bytes(2, "big"))
+            reply = connection.recv(4)
+            if len(reply) != 4 or reply[:2] != b"\\x05\\x00":
+                raise OSError("SOCKS5 CONNECT failed")
+            address_type = reply[3]
+            address_length = {1: 4, 4: 16}.get(address_type)
+            if address_type == 3:
+                size = connection.recv(1)
+                if len(size) != 1:
+                    raise OSError("Incomplete SOCKS5 address")
+                address_length = size[0]
+            if address_length is None:
+                raise OSError("Invalid SOCKS5 address type")
+            remaining = address_length + 2
+            while remaining:
+                chunk = connection.recv(remaining)
+                if not chunk:
+                    raise OSError("Incomplete SOCKS5 reply")
+                remaining -= len(chunk)
+        elif endpoint.scheme == "http":
+            request = (
+                "CONNECT " + EGRESS_CHECK_HOST + ":443 HTTP/1.1\\r\\n"
+                "Host: " + EGRESS_CHECK_HOST + ":443\\r\\n"
+                "Proxy-Connection: keep-alive\\r\\n\\r\\n"
+            ).encode("ascii")
+            connection.sendall(request)
+            headers = _read_headers(connection)
+            if not headers or not re.match(rb"^HTTP/1\\.[01] 200(?:\\s|$)", headers.split(b"\\r\\n", 1)[0]):
+                raise OSError("HTTP CONNECT failed")
+        else:
+            raise OSError("Unsupported proxy scheme")
+        return connection
+    except Exception:
+        connection.close()
+        raise
+
+
+def probe_proxy_egress(endpoint: ProxyEndpoint, timeout=5.0):
+    """Verify TLS and a fixed 204 response through the local proxy; emit no remote data."""
+    connection = None
+    secure = None
+    try:
+        connection = _open_proxy_tunnel(endpoint, timeout)
+        context = ssl.create_default_context()
+        secure = context.wrap_socket(connection, server_hostname=EGRESS_CHECK_HOST)
+        connection = None
+        secure.settimeout(timeout)
+        request = (
+            "GET " + EGRESS_CHECK_PATH + " HTTP/1.1\\r\\n"
+            "Host: " + EGRESS_CHECK_HOST + "\\r\\n"
+            "Connection: close\\r\\n\\r\\n"
+        ).encode("ascii")
+        secure.sendall(request)
+        headers = _read_headers(secure)
+        if not headers:
+            return False
+        status = headers.split(b"\\r\\n", 1)[0]
+        return bool(re.match(rb"^HTTP/1\\.[01] 204(?:\\s|$)", status))
+    except (OSError, ssl.SSLError, TimeoutError, ValueError):
+        return False
+    finally:
+        if secure is not None:
+            secure.close()
+        if connection is not None:
+            connection.close()
