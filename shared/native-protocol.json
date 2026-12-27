@@ -22,7 +22,8 @@
         "GET_STATUS",
         "VALIDATE_CONFIG",
         "CONNECT",
-        "DISCONNECT"
+        "DISCONNECT",
+        "VERIFY_EGRESS"
       ]
     },
     "engine": {
