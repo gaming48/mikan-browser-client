@@ -37,6 +37,8 @@ async function loadState() {
     const native = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_STATUS" });
     if (!native?.ok) {
       $("companionState").textContent = "Unavailable";
+      $("statusText").textContent = "Companion unavailable · proxy state unverified";
+      $("statusDot").classList.remove("connected");
       $("engineList").replaceChildren();
       const item = document.createElement("li");
       item.textContent = "Install and register the local companion to detect engines.";
@@ -46,7 +48,10 @@ async function loadState() {
     }
     $("companionState").textContent = "Reachable";
     renderEngines(native.engines);
-    if (native.status?.status === "engine_running") {
+    if (native.status?.status === "engine_running" && native.proxyEndpoint) {
+      $("statusText").textContent = "Browser proxy active · upstream unverified";
+      $("statusDot").classList.add("connected");
+    } else if (native.status?.status === "engine_running") {
       $("statusText").textContent = "Engine process running · browser proxy not active";
       $("statusDot").classList.remove("connected");
     } else if (native.status?.status === "stopped") {
