@@ -139,5 +139,12 @@ export function parseSubscription(text) {
   if (yaml) return yaml;
   const uri = parseUriLines(source);
   if (uri) return uri;
+  try {
+    const decoded = decodeBase64Url(source);
+    const decodedJson = parseJsonConfig(decoded);
+    if (decodedJson) return decodedJson;
+    const decodedUri = parseUriLines(decoded);
+    if (decodedUri) return { ...decodedUri, format: "uri-base64" };
+  } catch { /* Not a base64-encoded URI subscription. */ }
   throw new Error("Unsupported or unrecognized subscription format, or no valid server entries were found.");
 }
