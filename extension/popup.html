@@ -14,22 +14,22 @@
     </header>
     <section class="hero">
       <p class="eyebrow" data-i18n="app.browserClient">BROWSER CLIENT</p>
-      <h1>Your connection,<br><span>under control.</span></h1>
+      <h1><span data-i18n="app.heroTitle">Your connection,</span><br><span data-i18n="app.heroSubtitle">under control.</span></h1>
       <div class="status-card">
-        <div class="status-line"><span class="status-dot" id="statusDot"></span><span id="statusText">Checking status…</span></div>
-        <p id="profileName" class="muted">No active profile</p>
+        <div class="status-line"><span class="status-dot" id="statusDot"></span><span id="statusText" data-i18n="popup.checking">Checking status…</span></div>
+        <p id="profileName" class="muted" data-i18n="popup.noProfile">No active profile</p>
         <button id="connectButton" class="primary" type="button" data-i18n="app.manageConnection">Manage connection</button>
-        <p class="notice" id="notice">Checking local companion…</p>
+        <p class="notice" id="notice" data-i18n="app.companionChecking">Checking local companion…</p>
       </div>
     </section>
     <section class="engine-card" aria-labelledby="engineHeading">
-      <div class="engine-heading"><strong id="engineHeading" data-i18n="app.localEngines">Local engines</strong><span id="companionState">Checking…</span></div>
-      <ul id="engineList" class="engine-list"><li>Checking availability…</li></ul>
-      <p class="engine-footnote">Detection does not verify engine versions or mean a tunnel is active.</p>
+      <div class="engine-heading"><strong id="engineHeading" data-i18n="app.localEngines">Local engines</strong><span id="companionState" data-i18n="popup.engineChecking">Checking…</span></div>
+      <ul id="engineList" class="engine-list"><li data-i18n="popup.engineAvailability">Checking availability…</li></ul>
+      <p class="engine-footnote" data-i18n="popup.engineFootnote">Detection does not verify engine versions or mean a tunnel is active.</p>
     </section>
     <section class="metrics">
       <div class="metric"><span class="muted" data-i18n="app.trafficUsed">Traffic used</span><strong id="trafficUsed">—</strong></div>
-      <div class="metric"><span class="muted" data-i18n="app.subscription">Subscription</span><strong id="subscriptionState">Not linked</strong></div>
+      <div class="metric"><span class="muted" data-i18n="app.subscription">Subscription</span><strong id="subscriptionState" data-i18n="popup.notLinked">Not linked</strong></div>
     </section>
     <footer><span>MIKAN NETWORK</span><button class="text-button" id="settingsButton" type="button" data-i18n="app.settings">Settings ↗</button></footer>
   </main>
