@@ -36,3 +36,5 @@ The extension must not assume a particular local daemon API. Before implementati
 ## Permissions
 
 The manifest requests `storage` and `nativeMessaging`. Native Messaging is used for explicit status, validation, and session-scoped process lifecycle requests to the fixed host name; no web-accessible localhost endpoint or broad host permissions are requested. Reassess permissions whenever a feature is added.
+
+The optional remote egress check performs a TLS-verified request to the fixed connectivity-check endpoint through the local loopback proxy. It confirms one HTTPS destination, not universal reachability or leak prevention.
