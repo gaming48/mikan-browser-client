@@ -50,7 +50,11 @@ async function loadState() {
     }
     $("companionState").textContent = "Reachable";
     renderEngines(native.engines);
-    if (native.status?.status === "engine_running" && native.proxyActive === true) {
+    if (state.status === "proxy_error") {
+      $("statusText").textContent = "Chrome proxy error · direct fallback possible";
+      $("statusDot").classList.remove("connected", "proxy-active");
+      $("statusDot").classList.add("proxy-error");
+    } else if (native.status?.status === "engine_running" && native.proxyActive === true) {
       $("statusText").textContent = "Chrome HTTP(S) proxy active · upstream unverified";
       $("statusDot").classList.remove("connected");
       $("statusDot").classList.add("proxy-active");
