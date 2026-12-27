@@ -275,6 +275,10 @@ function ensureNativePort() {
     clearTimeout(pending.timeout);
     pending.resolve(response);
     if (pending.type === "DISCONNECT" && response.ok === true) {
+      // Retire the old port before disconnecting it. A user may start the
+      // engine again immediately after Stop; ensureNativePort must create a
+      // fresh Native Messaging session instead of reusing this closing port.
+      if (nativePort === port) nativePort = null;
       try { port.disconnect(); } catch {}
     }
   });
