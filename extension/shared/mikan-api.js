@@ -34,14 +34,9 @@ export function normalizeAppState(value) {
   const traffic = value.traffic && typeof value.traffic === "object" ? value.traffic : {};
   const plan = value.plan && typeof value.plan === "object" ? value.plan : null;
   const devices = value.devices && typeof value.devices === "object" ? value.devices : null;
-  const balance = value.balance && typeof value.balance === "object" ? value.balance : null;
   return {
-    name: safeText(value.name),
-    brand: safeText(value.brand),
     state: states.includes(value.state) ? value.state : "unknown",
     expiresAt: safeText(value.expires_at, 40),
-    resetsAt: safeText(value.resets_at, 40),
-    supportUrl: typeof value.support_url === "string" && value.support_url.startsWith("https://") ? value.support_url.slice(0, 500) : null,
     traffic: {
       up: finiteNumber(traffic.up),
       down: finiteNumber(traffic.down),
@@ -49,15 +44,11 @@ export function normalizeAppState(value) {
       left: finiteNumber(traffic.left),
       extra: finiteNumber(traffic.extra)
     },
-    plan: plan ? { name: safeText(plan.name), id: finiteNumber(plan.id) } : null,
+    plan: plan ? { name: safeText(plan.name) } : null,
     devices: devices ? {
-      binding: devices.binding === true,
       limit: finiteNumber(devices.limit),
-      mode: ["bound", "online"].includes(devices.mode) ? devices.mode : null,
       count: Array.isArray(devices.list) ? devices.list.length : null
-    } : null,
-    balance: balance ? { amount: finiteNumber(balance.amount), currency: safeText(balance.currency, 8) } : null,
-    reports: value.reports === true
+    } : null
   };
 }
 
