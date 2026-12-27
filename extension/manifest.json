@@ -12,6 +12,5 @@
     "type": "module"
   },
   "options_page": "options.html",
-  "permissions": ["storage"],
-  "icons": {}
+  "permissions": ["storage"]
 }
