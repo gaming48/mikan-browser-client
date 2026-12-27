@@ -181,7 +181,7 @@ function requestNative(type, payload = {}) {
       if (error) reject(error);
       else resolve(value);
     };
-    const timeout = setTimeout(() => finish(new Error("Local companion timed out.")), 4000);
+    const timeout = setTimeout(() => finish(new Error("Local companion timed out.")), type === "VALIDATE_CONFIG" ? 15000 : 4000);
     try {
       port = chrome.runtime.connectNative(NATIVE_HOST);
       port.onMessage.addListener((response) => {
