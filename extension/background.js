@@ -93,14 +93,16 @@ async function refreshSubscriptionMetadata(subscription) {
     "X-Mikan-App": APP_NAME,
     "X-Mikan-Features": "conn"
   }, 15000, 2 * 1024 * 1024);
-  const parsed = parseSubscription(body);
+  const parsed = parseSubscription(response.body);
   return {
     ...subscription,
     format: parsed.format,
-    connVersion: null,
+    connVersion: response.headers.get("x-mikan-conn")?.slice(0, 64) || subscription.connVersion || null,
     serverCount: parsed.count,
     servers: parsed.entries,
-    title: "Profile-Title",
+    title: response.headers.get("profile-title")?.slice(0, 120) || subscription.title || url.hostname,
+    updateInterval: response.headers.get("profile-update-interval")?.slice(0, 40) || subscription.updateInterval || null,
+    supportUrl: response.headers.get("support-url")?.slice(0, 500) || subscription.supportUrl || null,
     fetchedAt: new Date().toISOString()
   };
 }
@@ -109,14 +111,15 @@ async function fetchAppJson(url) {
   const response = await fetchWithTimeout(url, {
     "Accept": "application/json",
     "X-Mikan-App": APP_NAME
-  }, 12000, 128 * 1024));
+  }, 12000, 128 * 1024);
+  const text = assertAppResponseSize(response.body);
   try { return JSON.parse(text); } catch { throw new Error("Mikan returned invalid JSON."); }
 }
 
-async function syncOneSubscription(profileId, subscription) {
+async function syncOneSubscription(subscription) {
   const originPattern = "https://" + new URL(subscription.url).hostname + "/*";
   const granted = await chrome.permissions.contains({ origins: [originPattern] });
-  if (!granted) throw new Error("Host permission is not available; open settings and re-import or re-authorize this subscription.");
+  if (!granted) throw new Error("Host permission is not available; open settings and re-authorize this subscription.");
   let next = { ...subscription };
   let changed = true;
   if (next.connVersion) {
@@ -128,26 +131,7 @@ async function syncOneSubscription(profileId, subscription) {
     next.connVersion = result.version;
     next.nextCheckSeconds = result.next;
   }
-  if (changed) {
-    const url = new URL(next.url);
-    const response = await fetchWithTimeout(url, {
-      "Accept": "application/json, application/yaml, text/yaml, text/plain, */*",
-      "X-Mikan-App": APP_NAME,
-      "X-Mikan-Features": "conn"
-    }, 15000, 2 * 1024 * 1024);
-    const parsed = parseSubscription(response.body);
-    next = {
-      ...next,
-      format: parsed.format,
-      serverCount: parsed.count,
-      servers: parsed.entries,
-      title: next.title || url.hostname,
-      fetchedAt: new Date().toISOString()
-    };
-  }
-  if (next.connVersion) {
-    // The change endpoint's opaque version is authoritative when available.
-  }
+  if (changed) next = await refreshSubscriptionMetadata(next);
   const stateUrl = appEndpoint(next.url, "state");
   next.appState = normalizeAppState(await fetchAppJson(stateUrl));
   next.appStateFetchedAt = new Date().toISOString();
@@ -168,7 +152,7 @@ async function runScheduledSync() {
     for (const profile of profiles) {
       if (profile.type !== "subscription" || !subscriptions[profile.id]?.url) continue;
       try {
-        subscriptions[profile.id] = await syncOneSubscription(profile.id, subscriptions[profile.id]);
+        subscriptions[profile.id] = await syncOneSubscription(subscriptions[profile.id]);
       } catch (error) {
         subscriptions[profile.id] = {
           ...subscriptions[profile.id],
