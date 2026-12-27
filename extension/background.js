@@ -1,6 +1,7 @@
 import { MESSAGE, NATIVE_PROTOCOL_VERSION } from "./shared/protocol.js";
 import { parseSubscription } from "./shared/config-parser.js";
 import { appEndpoint, assertAppResponseSize, normalizeAppState, parseChangesResponse } from "./shared/mikan-api.js";
+import { sameProxyValue, createProxyRestoreState, shouldRestoreProxy, getProxyRestoreOperation } from "./shared/proxy-state.js";
 
 const NATIVE_HOST = "com.mikan.browser_client";
 const SYNC_ALARM = "mikan-subscription-sync";
@@ -184,14 +185,6 @@ let nativePort = null;
 let nativeDisconnectRequested = false;
 const nativePending = new Map();
 
-function sameProxyValue(value, endpoint) {
-  const proxy = value?.rules?.singleProxy;
-  return value?.mode === "fixed_servers" &&
-    proxy?.host === endpoint?.host &&
-    proxy?.port === endpoint?.port &&
-    proxy?.scheme === endpoint?.scheme;
-}
-
 async function applyBrowserProxy(endpoint) {
   if (!endpoint || endpoint.host !== "127.0.0.1" || !Number.isInteger(endpoint.port) || endpoint.port < 1 || endpoint.port > 65535 || !["http", "socks5"].includes(endpoint.scheme)) {
     throw new Error("The companion returned an unsupported local proxy endpoint.");
@@ -207,11 +200,7 @@ async function applyBrowserProxy(endpoint) {
   if (!["controllable_by_this_extension", "controlled_by_this_extension"].includes(current.levelOfControl)) {
     throw new Error("Chrome proxy settings are controlled by browser policy or another extension.");
   }
-  const restoreState = {
-    restoreWithSet: current.levelOfControl === "controlled_by_this_extension",
-    previousValue: current.levelOfControl === "controlled_by_this_extension" ? current.value : null,
-    appliedEndpoint: endpoint
-  };
+  const restoreState = createProxyRestoreState(current.levelOfControl, current.value, endpoint);
   // Persist the rollback record before changing Chrome's global proxy setting.
   await chrome.storage.local.set({ proxyRoutingActive: true, proxyEndpoint: endpoint, proxyRestoreState: restoreState });
   try {
@@ -234,10 +223,10 @@ async function clearBrowserProxy() {
   if (!saved.proxyRoutingActive || !saved.proxyRestoreState) return;
   const current = await chrome.proxy.settings.get({ incognito: false });
   // Never clear a setting that Chrome policy or another extension has taken over.
-  if (current.levelOfControl === "controlled_by_this_extension" &&
-      sameProxyValue(current.value, saved.proxyRestoreState.appliedEndpoint)) {
-    if (saved.proxyRestoreState.restoreWithSet && saved.proxyRestoreState.previousValue) {
-      await chrome.proxy.settings.set({ scope: "regular", value: saved.proxyRestoreState.previousValue });
+  if (shouldRestoreProxy(current, saved.proxyRestoreState)) {
+    const operation = getProxyRestoreOperation(saved.proxyRestoreState);
+    if (operation.type === "set") {
+      await chrome.proxy.settings.set({ scope: "regular", value: operation.value });
     } else {
       await chrome.proxy.settings.clear({ scope: "regular" });
     }
