@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mikan — Settings</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="options">
+    <header class="brand"><span class="brand-mark">m</span><span>mikan</span></header>
+    <p class="eyebrow" style="margin-top:32px">PREFERENCES</p>
+    <h1>Client settings</h1>
+    <section class="settings-card">
+      <div class="field">
+        <div><strong>Local companion integration</strong><p>Allow the extension to use a separately installed native companion when integration is implemented.</p></div>
+        <input id="nativeHostEnabled" type="checkbox" aria-label="Enable local companion integration">
+      </div>
+    </section>
+    <section class="settings-card">
+      <strong>Subscription profiles</strong>
+      <p class="muted">Profile import and synchronization are planned. Do not paste subscription secrets into this early preview.</p>
+      <p id="profileCount" class="muted">0 profiles</p>
+    </section>
+    <button id="saveButton" class="secondary" type="button">Save settings</button>
+    <p id="saveMessage" role="status"></p>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>
