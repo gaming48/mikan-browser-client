@@ -18,7 +18,8 @@ class NativeHostTests(unittest.TestCase):
     def test_status_is_explicitly_unsupported_without_engine(self):
         result = host.handle_message({"version": 1, "requestId": "test-2", "type": "GET_STATUS"})
         self.assertEqual(result["connection"]["status"], "unsupported")
-        self.assertFalse(result["engine"]["available"])
+        self.assertEqual([item["name"] for item in result["engines"]], ["sing-box", "mihomo"])
+        self.assertTrue(all(item["versionVerified"] is False for item in result["engines"]))
 
     def test_unknown_command_rejected(self):
         result = host.handle_message({"version": 1, "requestId": "test-3", "type": "CONNECT"})
