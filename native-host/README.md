@@ -48,3 +48,8 @@ Open the extension Options page and choose **Test local companion**. A successfu
 - Add a documented engine adapter and capability negotiation.
 - Define explicit user consent and safe rollback for any network configuration changes.
 - Add integration tests on each supported OS.
+
+
+## Engine discovery (read-only)
+
+The host checks the system PATH for a fixed allowlist of executable names for sing-box and mihomo. It does not execute discovered binaries, inspect arbitrary user-supplied paths, or expose local executable paths to the extension. A discovered executable is not a verified version and does not imply that a tunnel is configured or running. CONNECT/DISCONNECT remain unsupported.
