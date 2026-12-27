@@ -4,6 +4,8 @@ import json
 import struct
 import sys
 
+from engines.registry import detect_engines
+
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 1024 * 1024
 HOST_VERSION = "0.1.0"
@@ -49,13 +51,26 @@ def handle_message(message):
     if command == "PING":
         return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "PONG", "hostVersion": HOST_VERSION}
     if command == "GET_STATUS":
+        detected = detect_engines()
+        available = next((item for item in detected if item.available), None)
         return {
             "version": PROTOCOL_VERSION,
             "requestId": request_id,
             "type": "STATUS",
             "hostVersion": HOST_VERSION,
-            "engine": {"available": False, "name": None},
-            "connection": {"status": "unsupported", "message": "No network engine is configured."}
+            "engine": {
+                "available": available is not None,
+                "name": available.name if available else None,
+                "versionVerified": False,
+            },
+            "engines": [
+                {"name": item.name, "available": item.available, "versionVerified": False}
+                for item in detected
+            ],
+            "connection": {
+                "status": "unsupported",
+                "message": "Engine discovery is read-only; tunnel control is not implemented."
+            }
         }
     return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "unsupported_command"}
 
