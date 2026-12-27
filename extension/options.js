@@ -511,7 +511,7 @@ async function renderSubscriptions() {
 }
 
 const initial = await readState();
-languagePreference.value = ["system", "en", "ru", "nl"].includes(initial.settings.language) ? initial.settings.language : "system";
+languagePreference.value = ["system", "en", "ru"].includes(initial.settings.language) ? initial.settings.language : "system";
 uiLanguage = await applyTranslations();
 languagePreference.addEventListener("change", async () => {
   await setLanguagePreference(languagePreference.value);
