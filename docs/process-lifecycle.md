@@ -1,33 +1,33 @@
 # Engine process lifecycle
 
-## Scope of this milestone
+## Implemented in this milestone
 
-The companion now has a separately tested process-supervision primitive. It is not yet exposed as a `CONNECT`/`DISCONNECT` command and does not start a tunnel from the extension. This separation is intentional: process ownership and cleanup must be proven before UI controls can claim to connect.
+- The Native Messaging host now supports `CONNECT` and `DISCONNECT` commands in addition to status and validation.
+- `CONNECT` accepts only a fixed engine allowlist, enforces the 2 MiB config limit, rejects TUN-mode configurations, validates the configuration with the installed engine, and then starts the foreground process under the session process manager.
+- `DISCONNECT` is idempotent and asks the manager to terminate its owned process.
+- The host reads multiple framed requests over one Native Messaging session. EOF invokes manager cleanup.
+- The extension now keeps one `connectNative()` port and correlates requests by request ID. It does not create and immediately close a new host process for each command.
+- Extension state calls a started process `engine_running`, never `connected`.
 
-## Ownership model
+## Mode restrictions
 
-- The Native Messaging host is the supervisor's parent session.
-- At most one engine process may be owned by a companion instance.
-- The engine receives a private, temporary configuration file (owner-only permissions where supported).
-- The engine is started with a fixed adapter-provided argument vector, `shell=False`, closed file descriptors, and no inherited standard input/output/error.
-- The process is not detached. On POSIX it receives its own process session so the supervisor can terminate the process group. On Windows it receives a new process group; current cleanup uses bounded process termination.
-- The temporary configuration is removed after stop, startup failure, or process exit.
-- EOF/host shutdown calls `close()`; a future Native Messaging command handler must wire this to the host's `finally` block.
+This milestone deliberately rejects sing-box TUN inbounds and mihomo `tun:` sections. It does not install a system proxy, modify routes, change DNS, request elevation, or claim that traffic is flowing. Proxy listeners may be created by the engine, but no browser or OS proxy settings are automatically redirected to them yet.
 
-## State semantics
+## Lifecycle and failure semantics
 
-`running` means only that the engine process survived the startup grace interval. It does **not** mean that a proxy listener is ready, a TUN interface is installed, routes are active, DNS is configured, or traffic is flowing. The UI must not map this state to “Connected”. A later readiness stage must probe an engine-specific health signal and verify the selected connection mode.
+A Native Messaging host owns its engine process for the lifetime of the port. Normal port closure produces EOF; the host's `finally` block calls `EngineProcessManager.close()`. Chrome documents that `connectNative()` keeps an MV3 service worker alive while connected and that the native host remains alive until the port is destroyed.
 
-## Safety gates before exposing CONNECT
+This does not yet prove cleanup after a forced host crash, OS shutdown, power loss, or process-tree termination failure. The manager retains its process handle/config if stop cannot be confirmed, but a cross-platform OS-level supervisor/Job Object and crash-recovery mechanism remain required before production release.
 
-1. Add exact, tested `start_args` for pinned sing-box and mihomo versions.
-2. Validate every config with the installed engine immediately before launch.
-3. Reject or separately consent to TUN/system-route modes until per-OS privilege and rollback behavior is implemented. Never silently elevate.
-4. Add a persistent Native Messaging port in the service worker and ensure the host shuts down the process on EOF, extension disable, browser exit, and host crash recovery.
-5. Implement idempotent STOP, process-exit detection, stale-state recovery, and tests for termination escalation on Windows, macOS, and Linux.
-6. Add engine-specific readiness checks. A successful process spawn is not connection success.
-7. Keep credentials and full configs out of logs, extension storage, and IPC responses.
+## What “running” means
 
-## Current status
+`engine_running` means only that the engine process survived the startup grace interval. It does **not** mean that a proxy listener is ready, TUN is installed, routes or DNS are active, browser traffic is routed, or the remote server is reachable. The UI must not map this state to “Connected”.
 
-The process manager is a tested foundation only. It is deliberately not called by `host.py`; no new command starts an engine, and the extension still reports tunnel control as unavailable.
+## Remaining release gates
+
+1. Engine version pinning and compatibility tests on Windows, macOS, and Linux.
+2. Engine-specific readiness probes and a real traffic test before showing Connected.
+3. Proxy listener selection and explicit user-controlled browser/OS proxy routing.
+4. Cross-platform forced-termination handling, especially Windows Job Objects.
+5. Tests for host EOF, abrupt host termination, engine crash, duplicate connect, stop timeout, and restart recovery.
+6. Signed/notarized companion packages and real OS smoke tests.
