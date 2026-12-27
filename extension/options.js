@@ -4,13 +4,17 @@ const profileList = document.getElementById("profileList");
 const profileCount = document.getElementById("profileCount");
 const form = document.getElementById("profileForm");
 const formMessage = document.getElementById("formMessage");
+const subscriptionForm = document.getElementById("subscriptionForm");
+const subscriptionMessage = document.getElementById("subscriptionMessage");
+const subscriptionList = document.getElementById("subscriptionList");
 
 const readState = async () => {
-  const data = await chrome.storage.local.get(["settings", "profiles", "activeProfileId"]);
+  const data = await chrome.storage.local.get(["settings", "profiles", "activeProfileId", "subscriptions"]);
   return {
     settings: data.settings ?? { nativeHostEnabled: false },
     profiles: Array.isArray(data.profiles) ? data.profiles : [],
-    activeProfileId: data.activeProfileId ?? null
+    activeProfileId: data.activeProfileId ?? null,
+    subscriptions: data.subscriptions && typeof data.subscriptions === "object" ? data.subscriptions : {}
   };
 };
 
@@ -58,7 +62,11 @@ const makeProfileRow = (profile, activeProfileId) => {
     const state = await readState();
     const next = state.profiles.filter(item => item.id !== profile.id);
     const nextActive = state.activeProfileId === profile.id ? (next[0]?.id ?? null) : state.activeProfileId;
+    const subscriptions = { ...state.subscriptions };
+    delete subscriptions[profile.id];
+    await chrome.storage.local.set({ subscriptions });
     await saveProfiles(next, nextActive);
+    await renderSubscriptions();
   });
   actions.append(remove);
   row.append(details, actions);
@@ -79,9 +87,144 @@ async function renderProfiles() {
   }
 }
 
+function parseSubscriptionUserinfo(value) {
+  if (!value) return null;
+  const fields = Object.fromEntries(value.split(";").map(part => {
+    const index = part.indexOf("=");
+    return index < 0 ? ["", ""] : [part.slice(0, index).trim().toLowerCase(), part.slice(index + 1).trim()];
+  }).filter(([key, raw]) => ["upload", "download", "total", "expire"].includes(key) && /^\d+$/.test(raw)));
+  const result = {};
+  for (const key of ["upload", "download", "total", "expire"]) {
+    if (fields[key] !== undefined) result[key] = Number(fields[key]);
+  }
+  return Object.keys(result).length ? result : null;
+}
+
+function validateSubscriptionUrl(raw) {
+  let url;
+  try { url = new URL(raw); } catch { throw new Error("Enter a valid subscription URL."); }
+  if (url.protocol !== "https:") throw new Error("Only HTTPS subscription URLs are allowed.");
+  if (url.username || url.password || url.hash) throw new Error("The URL must not contain embedded credentials or a fragment.");
+  const host = url.hostname.toLowerCase();
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+      /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith("[") || !host.includes(".")) {
+    throw new Error("Use a public HTTPS hostname for the subscription.");
+  }
+  return url;
+}
+
+async function readLimitedBody(response, limit = 2 * 1024 * 1024) {
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) throw new Error("Subscription response is larger than 2 MiB.");
+  if (!response.body) throw new Error("The subscription response is empty.");
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        throw new Error("Subscription response is larger than 2 MiB.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return size;
+}
+
+async function fetchSubscription(rawUrl) {
+  const url = validateSubscriptionUrl(rawUrl);
+  const originPattern = url.origin + "/*";
+  const granted = await chrome.permissions.request({ origins: [originPattern] });
+  if (!granted) throw new Error("Permission to access this subscription host was not granted.");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(url.href, {
+      method: "GET",
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: controller.signal,
+      headers: { "Accept": "application/json, application/yaml, text/yaml, text/plain, */*" }
+    });
+    if (!response.ok) throw new Error("Subscription server returned HTTP " + response.status + ".");
+    const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+    if (contentType.includes("text/html")) throw new Error("The server returned an HTML page, not a subscription.");
+    const bodyBytes = await readLimitedBody(response);
+    if (!bodyBytes) throw new Error("The subscription response is empty.");
+    return {
+      title: response.headers.get("profile-title")?.slice(0, 120) || url.hostname,
+      updateInterval: response.headers.get("profile-update-interval")?.slice(0, 40) || null,
+      supportUrl: response.headers.get("support-url")?.slice(0, 500) || null,
+      userinfo: parseSubscriptionUserinfo(response.headers.get("subscription-userinfo")),
+      fetchedAt: new Date().toISOString(),
+      responseBytes: bodyBytes
+    };
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("Subscription request timed out.");
+    if (error instanceof TypeError) throw new Error("Could not fetch the subscription. Check the URL, host permission, and server availability.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function renderSubscriptions() {
+  const state = await readState();
+  subscriptionList.replaceChildren();
+  const entries = state.profiles.filter(profile => profile.type === "subscription" && state.subscriptions[profile.id]);
+  if (!entries.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "No imported subscriptions yet.";
+    subscriptionList.append(empty);
+    return;
+  }
+  for (const profile of entries) {
+    const subscription = state.subscriptions[profile.id];
+    const row = document.createElement("article");
+    row.className = "profile-row";
+    const details = document.createElement("div");
+    details.className = "profile-details";
+    const title = document.createElement("strong");
+    title.textContent = subscription.title || profile.name;
+    const meta = document.createElement("p");
+    const fetched = subscription.fetchedAt ? new Date(subscription.fetchedAt).toLocaleString() : "Not checked";
+    meta.textContent = "Last checked: " + fetched + " · " + subscription.responseBytes + " bytes";
+    details.append(title, meta);
+    const actions = document.createElement("div");
+    actions.className = "profile-actions";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "small-button danger";
+    remove.textContent = "Remove";
+    remove.addEventListener("click", async () => {
+      const latest = await readState();
+      const profiles = latest.profiles.filter(item => item.id !== profile.id);
+      const subscriptions = { ...latest.subscriptions };
+      delete subscriptions[profile.id];
+      const activeProfileId = latest.activeProfileId === profile.id ? (profiles[0]?.id ?? null) : latest.activeProfileId;
+      await chrome.storage.local.set({ profiles, subscriptions, activeProfileId });
+      await renderProfiles();
+      await renderSubscriptions();
+    });
+    actions.append(remove);
+    row.append(details, actions);
+    subscriptionList.append(row);
+  }
+}
+
 const initial = await readState();
 toggle.checked = Boolean(initial.settings.nativeHostEnabled);
 await renderProfiles();
+await renderSubscriptions();
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -102,6 +245,41 @@ form.addEventListener("submit", async (event) => {
   await saveProfiles(profiles, state.activeProfileId ?? profile.id);
   form.reset();
   formMessage.textContent = "Profile added on this device.";
+  await renderSubscriptions();
+});
+
+subscriptionForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = document.getElementById("importSubscriptionButton");
+  const name = document.getElementById("subscriptionName").value.trim();
+  const rawUrl = document.getElementById("subscriptionUrl").value.trim();
+  if (!name || !rawUrl) {
+    subscriptionMessage.textContent = "Enter a display name and subscription URL.";
+    return;
+  }
+  button.disabled = true;
+  subscriptionMessage.textContent = "Requesting host permission and checking subscription…";
+  try {
+    const state = await readState();
+    if (state.profiles.some(profile => profile.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      throw new Error("A profile with this name already exists.");
+    }
+    const metadata = await fetchSubscription(rawUrl);
+    const profile = { id: crypto.randomUUID(), name, type: "subscription", note: "", createdAt: new Date().toISOString() };
+    await chrome.storage.local.set({
+      profiles: [...state.profiles, profile],
+      activeProfileId: state.activeProfileId ?? profile.id,
+      subscriptions: { ...state.subscriptions, [profile.id]: { url: rawUrl, ...metadata } }
+    });
+    subscriptionForm.reset();
+    subscriptionMessage.textContent = "Subscription imported. Configuration parsing and connection are not enabled yet.";
+    await renderProfiles();
+    await renderSubscriptions();
+  } catch (error) {
+    subscriptionMessage.textContent = error.message || "Subscription import failed.";
+  } finally {
+    button.disabled = false;
+  }
 });
 
 document.getElementById("saveButton").addEventListener("click", async () => {
