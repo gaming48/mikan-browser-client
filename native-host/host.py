@@ -13,7 +13,7 @@ from engines.proxy_probe import extract_proxy_endpoint, probe_proxy_egress, wait
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 3 * 1024 * 1024
 MAX_CONFIG_BYTES = 2 * 1024 * 1024
-HOST_VERSION = "0.3.0"
+HOST_VERSION = "0.4.0"
 ENGINE_BY_NAME = {adapter.name: adapter for adapter in ADAPTERS}
 PROCESS_MANAGER = EngineProcessManager()
 
