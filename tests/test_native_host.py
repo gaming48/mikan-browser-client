@@ -92,8 +92,8 @@ class NativeHostTests(unittest.TestCase):
         message = {"version": 1, "requestId": "connect-1", "type": "CONNECT", "engine": "sing-box",
                    "config": '{"inbounds":[{"type":"socks","tag":"local"}],"outbounds":[{"type":"direct"}]}'}
         adapter = host.ENGINE_BY_NAME["sing-box"]
-        with patch.object(host.shutil, "which", return_value="/usr/bin/sing-box"), \\
-             patch.object(adapter, "validate", return_value=type("V", (), {"ok": True, "code": "valid"})()):
+        with (patch.object(host.shutil, "which", return_value="/usr/bin/sing-box"),
+              patch.object(adapter, "validate", return_value=type("V", (), {"ok": True, "code": "valid"})())):
             result = host.handle_message(message, manager)
         self.assertTrue(result["ok"])
         self.assertEqual(result["type"], "CONNECT_RESULT")
