@@ -153,16 +153,27 @@ EGRESS_CHECK_HOST = "connectivitycheck.gstatic.com"
 EGRESS_CHECK_PATH = "/generate_204"
 
 
+def _recv_exact(connection, size):
+    data = bytearray()
+    while len(data) < size:
+        chunk = connection.recv(size - len(data))
+        if not chunk:
+            raise OSError("Incomplete proxy protocol response")
+        data.extend(chunk)
+    return bytes(data)
+
+
 def _read_headers(connection, limit=8192):
     data = bytearray()
-    while b"\\r\\n\\r\\n" not in data and len(data) < limit:
+    marker = b"\r\n\r\n"
+    while marker not in data and len(data) < limit:
         chunk = connection.recv(min(1024, limit - len(data)))
         if not chunk:
             break
         data.extend(chunk)
-    if b"\\r\\n\\r\\n" not in data:
+    if marker not in data:
         return None
-    return bytes(data).split(b"\\r\\n\\r\\n", 1)[0]
+    return bytes(data).split(marker, 1)[0]
 
 
 def _open_proxy_tunnel(endpoint, timeout):
@@ -170,38 +181,30 @@ def _open_proxy_tunnel(endpoint, timeout):
     connection.settimeout(timeout)
     try:
         if endpoint.scheme == "socks5":
-            connection.sendall(b"\\x05\\x01\\x00")
-            if connection.recv(2) != b"\\x05\\x00":
+            connection.sendall(b"\x05\x01\x00")
+            if _recv_exact(connection, 2) != b"\x05\x00":
                 raise OSError("SOCKS5 authentication method unavailable")
             host = EGRESS_CHECK_HOST.encode("ascii")
-            connection.sendall(b"\\x05\\x01\\x00\\x03" + bytes([len(host)]) + host + (443).to_bytes(2, "big"))
-            reply = connection.recv(4)
-            if len(reply) != 4 or reply[:2] != b"\\x05\\x00":
+            connection.sendall(b"\x05\x01\x00\x03" + bytes([len(host)]) + host + (443).to_bytes(2, "big"))
+            reply = _recv_exact(connection, 4)
+            if reply[:2] != b"\x05\x00":
                 raise OSError("SOCKS5 CONNECT failed")
             address_type = reply[3]
             address_length = {1: 4, 4: 16}.get(address_type)
             if address_type == 3:
-                size = connection.recv(1)
-                if len(size) != 1:
-                    raise OSError("Incomplete SOCKS5 address")
-                address_length = size[0]
+                address_length = _recv_exact(connection, 1)[0]
             if address_length is None:
                 raise OSError("Invalid SOCKS5 address type")
-            remaining = address_length + 2
-            while remaining:
-                chunk = connection.recv(remaining)
-                if not chunk:
-                    raise OSError("Incomplete SOCKS5 reply")
-                remaining -= len(chunk)
+            _recv_exact(connection, address_length + 2)
         elif endpoint.scheme == "http":
             request = (
-                "CONNECT " + EGRESS_CHECK_HOST + ":443 HTTP/1.1\\r\\n"
-                "Host: " + EGRESS_CHECK_HOST + ":443\\r\\n"
-                "Proxy-Connection: keep-alive\\r\\n\\r\\n"
+                "CONNECT " + EGRESS_CHECK_HOST + ":443 HTTP/1.1\r\n"
+                "Host: " + EGRESS_CHECK_HOST + ":443\r\n"
+                "Proxy-Connection: keep-alive\r\n\r\n"
             ).encode("ascii")
             connection.sendall(request)
             headers = _read_headers(connection)
-            if not headers or not re.match(rb"^HTTP/1\\.[01] 200(?:\\s|$)", headers.split(b"\\r\\n", 1)[0]):
+            if not headers or not re.match(rb"^HTTP/1\.[01] 200(?:\s|$)", headers.split(b"\r\n", 1)[0]):
                 raise OSError("HTTP CONNECT failed")
         else:
             raise OSError("Unsupported proxy scheme")
@@ -222,16 +225,16 @@ def probe_proxy_egress(endpoint: ProxyEndpoint, timeout=5.0):
         connection = None
         secure.settimeout(timeout)
         request = (
-            "GET " + EGRESS_CHECK_PATH + " HTTP/1.1\\r\\n"
-            "Host: " + EGRESS_CHECK_HOST + "\\r\\n"
-            "Connection: close\\r\\n\\r\\n"
+            "GET " + EGRESS_CHECK_PATH + " HTTP/1.1\r\n"
+            "Host: " + EGRESS_CHECK_HOST + "\r\n"
+            "Connection: close\r\n\r\n"
         ).encode("ascii")
         secure.sendall(request)
         headers = _read_headers(secure)
         if not headers:
             return False
-        status = headers.split(b"\\r\\n", 1)[0]
-        return bool(re.match(rb"^HTTP/1\\.[01] 204(?:\\s|$)", status))
+        status = headers.split(b"\r\n", 1)[0]
+        return bool(re.match(rb"^HTTP/1\.[01] 204(?:\s|$)", status))
     except (OSError, ssl.SSLError, TimeoutError, ValueError):
         return False
     finally:
