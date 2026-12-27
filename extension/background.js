@@ -74,7 +74,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   if (message?.type === MESSAGE.NATIVE_STATUS) {
     requestNative("GET_STATUS").then(
-      (result) => sendResponse({ ok: true, status: result.connection, engine: result.engine }),
+      (result) => sendResponse({ ok: true, status: result.connection, engine: result.engine, engines: result.engines, hostVersion: result.hostVersion }),
       (error) => sendResponse({ ok: false, error: error.message })
     );
     return true;
