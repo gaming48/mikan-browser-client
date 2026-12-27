@@ -60,6 +60,18 @@ class EngineProcessManagerTests(unittest.TestCase):
         manager.stop()
         self.assertFalse(os.path.exists(path))
 
+    def test_same_config_connect_is_idempotent_but_different_config_is_rejected(self):
+        manager = EngineProcessManager(startup_grace=0.05, stop_timeout=1)
+        first = manager.start(FakeAdapter(), sys.executable, '{"outbounds":[]}')
+        self.assertEqual(first.status, "running")
+        same = manager.start(FakeAdapter(), sys.executable, '{"outbounds":[]}')
+        self.assertEqual(same.status, "running")
+        self.assertEqual(same.code, "already_running")
+        different = manager.start(FakeAdapter(), sys.executable, '{"outbounds":[{"type":"direct"}]}')
+        self.assertEqual(different.status, "error")
+        self.assertEqual(different.code, "another_engine_running")
+        manager.close()
+
     def test_empty_config_is_rejected(self):
         manager = EngineProcessManager()
         result = manager.start(FakeAdapter(), sys.executable, " ")
