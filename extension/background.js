@@ -32,8 +32,9 @@ function requestNative(type) {
           finish(new Error("Local companion returned an invalid response."));
           return;
         }
-        if (response.type === "error") {
-          finish(new Error("Local companion rejected the request."));
+        const expectedType = type === "PING" ? "PONG" : "STATUS";
+        if (response.type !== expectedType) {
+          finish(new Error("Local companion returned an unexpected response."));
           return;
         }
         finish(null, response);
