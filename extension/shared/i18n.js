@@ -1,6 +1,6 @@
 const messages = {
   en: {
-    "app.settings": "Settings", "app.profiles": "Profiles & settings", "app.yourClient": "YOUR CLIENT",
+    "app.browserClient": "BROWSER CLIENT", "app.localEngines": "Local engines", "app.trafficUsed": "Traffic used", "app.manageConnection": "Manage connection", "app.settings": "Settings", "app.profiles": "Profiles & settings", "app.yourClient": "YOUR CLIENT",
     "app.connectionProfiles": "Connection profiles", "app.manageProfiles": "Manage local profiles and choose which one is active.",
     "app.profileName": "Profile name", "app.profileType": "Profile type", "app.manualProfile": "Manual profile",
     "app.note": "Note", "app.addProfile": "Add profile", "app.subscription": "Mikan subscription",
@@ -13,7 +13,7 @@ const messages = {
     "app.companionReachable": "Companion reachable (version {version}).", "app.companionUnavailable": "Companion unavailable."
   },
   ru: {
-    "app.settings": "Настройки", "app.profiles": "Профили и настройки", "app.yourClient": "ВАШ КЛИЕНТ",
+    "app.browserClient": "КЛИЕНТ ДЛЯ БРАУЗЕРА", "app.localEngines": "Локальные движки", "app.trafficUsed": "Использовано трафика", "app.manageConnection": "Управление подключением", "app.settings": "Настройки", "app.profiles": "Профили и настройки", "app.yourClient": "ВАШ КЛИЕНТ",
     "app.connectionProfiles": "Профили подключений", "app.manageProfiles": "Управляйте локальными профилями и выбирайте активный.",
     "app.profileName": "Название профиля", "app.profileType": "Тип профиля", "app.manualProfile": "Ручной профиль",
     "app.note": "Заметка", "app.addProfile": "Добавить профиль", "app.subscription": "Подписка Mikan",
@@ -26,7 +26,7 @@ const messages = {
     "app.companionReachable": "Локальный компонент доступен (версия {version}).", "app.companionUnavailable": "Локальный компонент недоступен."
   },
   nl: {
-    "app.settings": "Instellingen", "app.profiles": "Profielen en instellingen", "app.yourClient": "UW CLIENT",
+    "app.browserClient": "BROWSERCLIENT", "app.localEngines": "Lokale engines", "app.trafficUsed": "Gebruikt verkeer", "app.manageConnection": "Verbinding beheren", "app.settings": "Instellingen", "app.profiles": "Profielen en instellingen", "app.yourClient": "UW CLIENT",
     "app.connectionProfiles": "Verbindingsprofielen", "app.manageProfiles": "Beheer lokale profielen en kies het actieve profiel.",
     "app.profileName": "Profielnaam", "app.profileType": "Profieltype", "app.manualProfile": "Handmatig profiel",
     "app.note": "Notitie", "app.addProfile": "Profiel toevoegen", "app.subscription": "Mikan-abonnement",
