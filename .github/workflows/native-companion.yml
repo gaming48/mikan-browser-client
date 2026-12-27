@@ -3,6 +3,8 @@ name: Native companion packages
 on:
   workflow_dispatch:
   push:
+    branches:
+      - "feat/**"
     tags:
       - "v*"
 
@@ -19,7 +21,7 @@ jobs:
           - os: ubuntu-latest
             artifact: linux-x64
           - os: macos-latest
-            artifact: macos-arm64
+            artifact: macos
           - os: windows-latest
             artifact: windows-x64
     runs-on: ${{ matrix.os }}
