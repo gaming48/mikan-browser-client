@@ -28,7 +28,8 @@ async function loadState() {
   const activeProfile = response.profiles.find(profile => profile.id === response.activeProfileId);
   const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Disconnected", error: "Connection error", unsupported: "Tunnel control unavailable", engine_running: "Engine process running · browser proxy not active", browser_proxy_active: "Browser proxy active · upstream unverified" };
   $("statusText").textContent = labels[state.status] ?? "Status unavailable";
-  $("statusDot").classList.toggle("connected", state.status === "connected" || state.status === "browser_proxy_active");
+  $("statusDot").classList.toggle("connected", state.status === "connected");
+  $("statusDot").classList.toggle("proxy-active", state.status === "browser_proxy_active");
   $("profileName").textContent = activeProfile?.name ?? "No active profile selected";
   $("trafficUsed").textContent = state.trafficUsed ?? "—";
   $("subscriptionState").textContent = state.subscriptionState ?? "Not linked";
@@ -48,15 +49,16 @@ async function loadState() {
     }
     $("companionState").textContent = "Reachable";
     renderEngines(native.engines);
-    if (native.status?.status === "engine_running" && native.proxyEndpoint) {
+    if (native.status?.status === "engine_running" && native.proxyActive === true) {
       $("statusText").textContent = "Browser proxy active · upstream unverified";
-      $("statusDot").classList.add("connected");
+      $("statusDot").classList.remove("connected");
+      $("statusDot").classList.add("proxy-active");
     } else if (native.status?.status === "engine_running") {
       $("statusText").textContent = "Engine process running · browser proxy not active";
-      $("statusDot").classList.remove("connected");
+      $("statusDot").classList.remove("connected", "proxy-active");
     } else if (native.status?.status === "stopped") {
       $("statusText").textContent = "Disconnected";
-      $("statusDot").classList.remove("connected");
+      $("statusDot").classList.remove("connected", "proxy-active");
     }
     $("notice").textContent = native.status?.message ?? "Local companion status is unavailable.";
   } catch {
