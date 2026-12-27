@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   python-tests:
-    name: Native host unit tests
+    name: Extension and native host tests
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
