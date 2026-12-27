@@ -1,4 +1,4 @@
-const toggle = document.getElementById("nativeHostEnabled");
+import { parseSubscription } from "./shared/config-parser.js";\nconst toggle = document.getElementById("nativeHostEnabled");
 const message = document.getElementById("saveMessage");
 const profileList = document.getElementById("profileList");
 const profileCount = document.getElementById("profileCount");
@@ -315,7 +315,7 @@ subscriptionForm.addEventListener("submit", async (event) => {
       subscriptions: { ...state.subscriptions, [profile.id]: { url: rawUrl, ...metadata } }
     });
     subscriptionForm.reset();
-    subscriptionMessage.textContent = "Subscription imported. Configuration parsing and connection are not enabled yet.";
+    subscriptionMessage.textContent = "Subscription imported and parsed (" + metadata.format + ", " + metadata.serverCount + " servers). Connection is not enabled yet.";
     await renderProfiles();
     await renderSubscriptions();
   } catch (error) {
