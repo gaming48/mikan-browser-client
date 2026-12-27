@@ -2,19 +2,74 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Mikan Native Messaging request",
   "type": "object",
-  "required": ["version", "requestId", "type"],
+  "required": [
+    "version",
+    "requestId",
+    "type"
+  ],
   "properties": {
-    "version": { "const": 1 },
-    "requestId": { "type": "string", "minLength": 1, "maxLength": 64 },
-    "type": { "enum": ["PING", "GET_STATUS", "VALIDATE_CONFIG"] },
-    "engine": { "enum": ["sing-box", "mihomo"] },
-    "config": { "type": "string", "maxLength": 2097152 }
+    "version": {
+      "const": 1
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "type": {
+      "enum": [
+        "PING",
+        "GET_STATUS",
+        "VALIDATE_CONFIG",
+        "CONNECT",
+        "DISCONNECT"
+      ]
+    },
+    "engine": {
+      "enum": [
+        "sing-box",
+        "mihomo"
+      ]
+    },
+    "config": {
+      "type": "string",
+      "maxLength": 2097152
+    }
   },
   "allOf": [
     {
-      "if": { "properties": { "type": { "const": "VALIDATE_CONFIG" } } },
-      "then": { "required": ["engine", "config"] },
-      "else": { "not": { "anyOf": [{ "required": ["engine"] }, { "required": ["config"] }] } }
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "VALIDATE_CONFIG",
+              "CONNECT"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "engine",
+          "config"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "engine"
+              ]
+            },
+            {
+              "required": [
+                "config"
+              ]
+            }
+          ]
+        }
+      }
     }
   ],
   "additionalProperties": false
