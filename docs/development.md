@@ -24,19 +24,19 @@
 
 - Mikan subscription import, refresh, and parsing.
 - Authentication with a Mikan panel/API.
-- Native Messaging host installation/registration and OS-specific packaging.
-- Any VPN engine adapter or real connect/disconnect operations.
+- Native companion is packaged for Windows, macOS, and Linux as a development build; see `native-host/README.md` for per-user installation.
+- Real connect/disconnect operations, persistent runtime configuration, and live traffic statistics.
 - Real connect/disconnect operations and live traffic statistics.
 
 Do not treat the displayed connection state or profile metadata as proof of an active network tunnel.
 
 ## Native companion smoke test
 
-The Native Messaging host is a protocol skeleton, not a tunnel implementation.
+The Native Messaging companion supports health checks, engine discovery, and transient config validation; it is not yet a tunnel implementation.
 
 - Run `python -m unittest discover -s tests -v` from the repository root.
-- Follow `native-host/README.md` to create a machine-local host manifest and register it with Chrome. The example manifest is not install-ready.
+- Use the platform package and follow `native-host/README.md` to install/register the host for the current user.
 - Reload the unpacked extension after adding the `nativeMessaging` permission.
 - Open Settings and run **Test local companion**.
-- A successful result confirms only a valid PING/PONG exchange. The status response intentionally reports that no network engine is configured.
+- A successful result confirms a valid PING/PONG exchange. Engine discovery is read-only; config validation does not start a tunnel.
 - Verify that missing host registration produces a clear unavailable message and does not break the rest of the extension.
