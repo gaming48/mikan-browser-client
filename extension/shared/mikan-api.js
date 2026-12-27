@@ -4,14 +4,14 @@ export function appEndpoint(subscriptionUrl, endpoint) {
   const url = new URL(subscriptionUrl);
   url.search = "";
   url.hash = "";
-  url.pathname = url.pathname.replace(/\\/+$/, "") + "/app/" + endpoint.replace(/^\\/+/, "");
+  url.pathname = url.pathname.replace(/\/+$/, "") + "/app/" + endpoint.replace(/^\/+/, "");
   return url;
 }
 
 export function parseChangesResponse(value) {
   if (!value || typeof value !== "object" || typeof value.changed !== "boolean" ||
       typeof value.version !== "string" || value.version.length > 64 ||
-      !/^[\\x20-\\x7e]+$/.test(value.version)) {
+      !/^[\x20-\x7e]+$/.test(value.version)) {
     throw new Error("Mikan returned an invalid changes response.");
   }
   const next = Number(value.next);
@@ -23,7 +23,7 @@ function finiteNumber(value) {
 }
 
 function safeText(value, max = 120) {
-  return typeof value === "string" ? value.replace(/[\\u0000-\\u001f\\u007f]/g, "").slice(0, max) : null;
+  return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max) : null;
 }
 
 export function normalizeAppState(value) {
