@@ -8,7 +8,7 @@ import sys
 
 from engines.registry import ADAPTERS, detect_engines
 from engines.process_manager import EngineProcessManager
-from engines.proxy_probe import extract_proxy_endpoint, wait_for_proxy
+from engines.proxy_probe import extract_proxy_endpoint, probe_proxy_egress, wait_for_proxy
 
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 3 * 1024 * 1024
@@ -90,6 +90,7 @@ def handle_message(message, manager=None):
         "VALIDATE_CONFIG": {"version", "requestId", "type", "engine", "config"},
         "CONNECT": {"version", "requestId", "type", "engine", "config"},
         "DISCONNECT": {"version", "requestId", "type"},
+        "VERIFY_EGRESS": {"version", "requestId", "type"},
     }
     if not isinstance(command, str) or command not in allowed or set(message) != allowed[command]:
         request_id = message.get("requestId") if isinstance(message.get("requestId"), str) else None
@@ -106,6 +107,15 @@ def handle_message(message, manager=None):
     if command == "DISCONNECT":
         state = manager.stop()
         return {**_base_response(request_id, "DISCONNECT_RESULT"), "ok": state.status == "stopped", "status": state.status, "code": state.code}
+    if command == "VERIFY_EGRESS":
+        state = manager.status()
+        endpoint_data = getattr(manager, "proxy_endpoint", None)
+        if state.status != "running" or not isinstance(endpoint_data, dict):
+            return {**_base_response(request_id, "EGRESS_RESULT"), "ok": False, "verified": False, "code": "engine_not_running"}
+        from engines.proxy_probe import ProxyEndpoint
+        endpoint = ProxyEndpoint(endpoint_data.get("host"), endpoint_data.get("port"), endpoint_data.get("scheme"))
+        verified = probe_proxy_egress(endpoint)
+        return {**_base_response(request_id, "EGRESS_RESULT"), "ok": True, "verified": verified, "code": "egress_verified" if verified else "egress_failed"}
 
     engine_name, config_text = message.get("engine"), message.get("config")
     if engine_name not in ENGINE_BY_NAME or not isinstance(config_text, str):
