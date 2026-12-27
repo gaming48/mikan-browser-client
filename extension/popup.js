@@ -26,7 +26,7 @@ async function loadState() {
   if (!response?.ok) throw new Error(response?.error ?? "Unable to load extension state");
   const state = response.connectionState;
   const activeProfile = response.profiles.find(profile => profile.id === response.activeProfileId);
-  const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Disconnected", error: "Connection error", unsupported: "Tunnel control unavailable" };
+  const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Disconnected", error: "Connection error", unsupported: "Tunnel control unavailable", engine_running: "Engine process running · connection unverified" };
   $("statusText").textContent = labels[state.status] ?? "Status unavailable";
   $("statusDot").classList.toggle("connected", state.status === "connected");
   $("profileName").textContent = activeProfile?.name ?? "No active profile selected";
