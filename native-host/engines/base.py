@@ -37,6 +37,10 @@ class EngineAdapter:
     def validation_args(self, executable: str, config_path: str) -> list[str]:
         raise NotImplementedError
 
+    def start_args(self, executable: str, config_path: str) -> list[str]:
+        """Return a fixed argv for foreground execution; never use a shell."""
+        raise NotImplementedError
+
     def validate(self, executable: str, config_text: str, timeout: int = 10) -> ValidationResult:
         if not isinstance(config_text, str) or not config_text.strip():
             return ValidationResult(False, "empty_config")
