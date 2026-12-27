@@ -23,3 +23,8 @@ Incognito-specific proxy settings are not separately configured; regular setting
 ## Status semantics
 
 browser_proxy_active means the local engine process is alive, a loopback proxy listener answered its protocol probe, and Chrome accepted the browser proxy setting. It does not mean end-to-end remote connectivity has been verified. The UI must not display the stronger Connected state until a separate egress/traffic verification succeeds.
+
+
+## Remote egress check
+
+The manual **Verify remote route** action sends an HTTPS request through the selected local proxy to `connectivitycheck.gstatic.com/generate_204`. It validates the TLS certificate and hostname and accepts only HTTP 204. It stores a timestamp and boolean result, not response content. This is a point-in-time check to one destination; it is not a full tunnel/leak test.
