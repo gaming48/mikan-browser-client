@@ -41,6 +41,11 @@ class ProxyProbeTests(unittest.TestCase):
         self.assertIsNone(extract_proxy_endpoint("mihomo", "allow-lan: \"false\"\nbind-address: 127.0.0.1\nmixed-port: 7890\n"))
         self.assertIsNone(extract_proxy_endpoint("mihomo", "allow-lan: false\nbind-address: 127.0.0.1\nmixed-port: 7890.5\n"))
 
+    def test_egress_probe_uses_fixed_public_check_target(self):
+        from engines import proxy_probe
+        self.assertEqual(proxy_probe.EGRESS_CHECK_HOST, "connectivitycheck.gstatic.com")
+        self.assertEqual(proxy_probe.EGRESS_CHECK_PATH, "/generate_204")
+
     def test_socks5_probe_handshake(self):
         listener = socket.socket()
         listener.bind(("127.0.0.1", 0))
