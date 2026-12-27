@@ -1,4 +1,4 @@
-import { MESSAGE } from "../shared/protocol.js";
+import { MESSAGE } from "./shared/protocol.js";
 
 chrome.runtime.onInstalled.addListener(async () => {
   const existing = await chrome.storage.local.get(["settings", "profiles"]);
