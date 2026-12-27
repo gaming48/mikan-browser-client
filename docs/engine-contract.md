@@ -99,3 +99,8 @@ The adapter must use a pinned, tested compatibility range. If the controller API
 - Diagnostics and log-retention policy.
 
 Until these decisions are confirmed and tested, the implementation remains a protocol and architecture skeleton. No real tunnel operation is claimed.
+
+
+## Current implementation boundary
+
+The first implementation milestone is deliberately read-only: the companion checks PATH for fixed executable names for sing-box and mihomo. It does not execute either binary to obtain a version, accept arbitrary executable paths, read engine configuration, or control a tunnel. Detection is not version verification. Before adding process launch or controller API access, define supported OS/version combinations, trusted install locations, privilege boundaries, configuration ownership, and secret handling.
