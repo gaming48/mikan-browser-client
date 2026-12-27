@@ -176,7 +176,7 @@ def _read_headers(connection, limit=8192):
     return bytes(data).split(marker, 1)[0]
 
 
-def _open_proxy_tunnel(endpoint, timeout):
+def _open_proxy_tunnel(endpoint, timeout, target_host=EGRESS_CHECK_HOST):
     connection = socket.create_connection((endpoint.host, endpoint.port), timeout=timeout)
     connection.settimeout(timeout)
     try:
@@ -184,7 +184,7 @@ def _open_proxy_tunnel(endpoint, timeout):
             connection.sendall(b"\x05\x01\x00")
             if _recv_exact(connection, 2) != b"\x05\x00":
                 raise OSError("SOCKS5 authentication method unavailable")
-            host = EGRESS_CHECK_HOST.encode("ascii")
+            host = target_host.encode("ascii")
             connection.sendall(b"\x05\x01\x00\x03" + bytes([len(host)]) + host + (443).to_bytes(2, "big"))
             reply = _recv_exact(connection, 4)
             if reply[:2] != b"\x05\x00":
@@ -214,19 +214,27 @@ def _open_proxy_tunnel(endpoint, timeout):
         raise
 
 
-def probe_proxy_egress(endpoint: ProxyEndpoint, timeout=5.0):
-    """Verify TLS and a fixed 204 response through the local proxy; emit no remote data."""
+# The primary endpoint is Google's lightweight 204 check. Some VPN exits block
+# or intercept it, so try independent HTTPS connectivity endpoints as fallbacks.
+EGRESS_CHECK_TARGETS = (
+    (EGRESS_CHECK_HOST, EGRESS_CHECK_PATH, 204),
+    ("www.cloudflare.com", "/cdn-cgi/trace", 200),
+    ("www.msftconnecttest.com", "/connecttest.txt", 200),
+)
+
+
+def _probe_egress_target(endpoint, host, path, expected_status, timeout):
     connection = None
     secure = None
     try:
-        connection = _open_proxy_tunnel(endpoint, timeout)
+        connection = _open_proxy_tunnel(endpoint, timeout, target_host=host)
         context = ssl.create_default_context()
-        secure = context.wrap_socket(connection, server_hostname=EGRESS_CHECK_HOST)
+        secure = context.wrap_socket(connection, server_hostname=host)
         connection = None
         secure.settimeout(timeout)
         request = (
-            "GET " + EGRESS_CHECK_PATH + " HTTP/1.1\r\n"
-            "Host: " + EGRESS_CHECK_HOST + "\r\n"
+            "GET " + path + " HTTP/1.1\r\n"
+            "Host: " + host + "\r\n"
             "Connection: close\r\n\r\n"
         ).encode("ascii")
         secure.sendall(request)
@@ -234,7 +242,8 @@ def probe_proxy_egress(endpoint: ProxyEndpoint, timeout=5.0):
         if not headers:
             return False
         status = headers.split(b"\r\n", 1)[0]
-        return bool(re.match(rb"^HTTP/1\.[01] 204(?:\s|$)", status))
+        pattern = rb"^HTTP/1\.[01] " + str(expected_status).encode("ascii") + rb"(?:\s|$)"
+        return bool(re.match(pattern, status))
     except (OSError, ssl.SSLError, TimeoutError, ValueError):
         return False
     finally:
@@ -242,3 +251,11 @@ def probe_proxy_egress(endpoint: ProxyEndpoint, timeout=5.0):
             secure.close()
         if connection is not None:
             connection.close()
+
+
+def probe_proxy_egress(endpoint: ProxyEndpoint, timeout=5.0):
+    """Verify TLS and an expected HTTPS response through the local proxy."""
+    for host, path, expected_status in EGRESS_CHECK_TARGETS:
+        if _probe_egress_target(endpoint, host, path, expected_status, timeout):
+            return True
+    return False
