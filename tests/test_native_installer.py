@@ -5,7 +5,7 @@ import unittest
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native-host"))
-from installer import chrome_manifest_dir, make_manifest, install, uninstall
+from installer import chrome_manifest_dir, host_install_dir, make_manifest, install, uninstall
 
 
 class NativeInstallerTests(unittest.TestCase):
@@ -34,10 +34,13 @@ class NativeInstallerTests(unittest.TestCase):
             self.assertTrue(path.is_file())
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             content = path.read_text(encoding="utf-8")
-            self.assertIn(str(host.resolve()), content)
+            installed_host = host_install_dir("linux", env, root) / "mikan-native-host"
+            self.assertTrue(installed_host.is_file())
+            self.assertIn(str(installed_host), content)
             removed = uninstall("linux", env, root)
             self.assertEqual(removed, path)
             self.assertFalse(path.exists())
+            self.assertFalse(installed_host.exists())
 
     def test_rejects_non_executable_on_posix(self):
         with tempfile.TemporaryDirectory() as directory:
