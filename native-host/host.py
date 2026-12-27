@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Minimal Mikan Native Messaging host. No tunnel control is implemented."""
+"""Mikan Native Messaging host with bounded, secret-safe config validation."""
 import json
 import struct
 import sys
 
-from engines.registry import detect_engines
+from engines.registry import ADAPTERS, detect_engines
 
 PROTOCOL_VERSION = 1
-MAX_MESSAGE_BYTES = 1024 * 1024
-HOST_VERSION = "0.1.0"
+MAX_MESSAGE_BYTES = 3 * 1024 * 1024
+MAX_CONFIG_BYTES = 2 * 1024 * 1024
+HOST_VERSION = "0.2.0"
 
 
 def read_message(stream):
@@ -38,7 +39,10 @@ def write_message(stream, message):
 def handle_message(message):
     if not isinstance(message, dict):
         return {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_request"}
-    if set(message.keys()) != {"version", "requestId", "type"}:
+    if set(message.keys()) not in (
+        {"version", "requestId", "type"},
+        {"version", "requestId", "type", "engine", "config"},
+    ):
         return {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_request"}
     request_id = message.get("requestId")
     if not isinstance(request_id, str) or not (1 <= len(request_id) <= 64):
@@ -47,31 +51,36 @@ def handle_message(message):
         return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
     if message.get("version") != PROTOCOL_VERSION:
         return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "unsupported_version"}
-    command = message.get("type")
+    command = message["type"]
     if command == "PING":
+        if len(message) != 3:
+            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
         return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "PONG", "hostVersion": HOST_VERSION}
     if command == "GET_STATUS":
+        if len(message) != 3:
+            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
         detected = detect_engines()
         available = next((item for item in detected if item.available), None)
         return {
-            "version": PROTOCOL_VERSION,
-            "requestId": request_id,
-            "type": "STATUS",
-            "hostVersion": HOST_VERSION,
-            "engine": {
-                "available": available is not None,
-                "name": available.name if available else None,
-                "versionVerified": False,
-            },
-            "engines": [
-                {"name": item.name, "available": item.available, "versionVerified": False}
-                for item in detected
-            ],
-            "connection": {
-                "status": "unsupported",
-                "message": "Engine discovery is read-only; tunnel control is not implemented."
-            }
+            "version": PROTOCOL_VERSION, "requestId": request_id, "type": "STATUS", "hostVersion": HOST_VERSION,
+            "engine": {"available": available is not None, "name": available.name if available else None, "versionVerified": False},
+            "engines": [{"name": item.name, "available": item.available, "versionVerified": False} for item in detected],
+            "connection": {"status": "unsupported", "message": "Engine discovery is read-only; tunnel control is not implemented."}
         }
+    if command == "VALIDATE_CONFIG":
+        if set(message) != {"version", "requestId", "type", "engine", "config"}:
+            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
+        engine_name, config_text = message.get("engine"), message.get("config")
+        if engine_name not in ("sing-box", "mihomo") or not isinstance(config_text, str):
+            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "invalid_request"}
+        if len(config_text.encode("utf-8")) > MAX_CONFIG_BYTES:
+            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "config_too_large"}
+        adapter = next(item for item in ADAPTERS if item.name == engine_name)
+        detection = adapter.detect(__import__("shutil").which)
+        if not detection.executable:
+            return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "VALIDATION", "ok": False, "code": "engine_unavailable"}
+        result = adapter.validate(detection.executable, config_text)
+        return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "VALIDATION", "ok": result.ok, "code": result.code}
     return {"version": PROTOCOL_VERSION, "requestId": request_id, "type": "error", "error": "unsupported_command"}
 
 
@@ -85,7 +94,6 @@ def main():
             response = handle_message(request)
             write_message(sink, response)
         except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
-            # Keep stdout reserved for framed protocol responses; never echo input.
             try:
                 write_message(sink, {"version": PROTOCOL_VERSION, "type": "error", "error": "invalid_message"})
             except Exception:
