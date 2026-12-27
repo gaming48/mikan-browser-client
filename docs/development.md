@@ -24,7 +24,8 @@
 
 - Mikan subscription import, refresh, and parsing.
 - Authentication with a Mikan panel/API.
-- Native Messaging host installation or protocol.
+- Native Messaging host installation/registration and OS-specific packaging.
+- Any VPN engine adapter or real connect/disconnect operations.
 - Real connect/disconnect operations and live traffic statistics.
 
 Do not treat the displayed connection state or profile metadata as proof of an active network tunnel.
