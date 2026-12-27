@@ -117,3 +117,16 @@ The extension now classifies parsed subscription entries against a conservative 
 This is deliberately **not** a configuration compiler or a validation result from either engine. The parser currently retains only display-safe server summaries and drops credentials and transport/security parameters. Therefore the screening cannot produce runnable engine configuration, prove that a node is usable, or verify engine-version compatibility. No raw subscription payload or credentials are persisted by this screening step.
 
 Before generating runnable configurations, the next implementation must add a transient, size-bounded configuration handoff to the companion, explicit schema/format adapters, and validation using a pinned installed engine version. The companion must keep credential-bearing material out of logs and responses, stage files atomically, and preserve rollback. Until then, the UI labels this result as preliminary protocol screening only.
+
+
+## Native config validation handoff
+
+The Native Messaging protocol now accepts `VALIDATE_CONFIG` for exactly two allowlisted engines: `sing-box` and `mihomo`. The request carries the raw configuration only in the transient message body. The extension-side request validates the engine name and enforces a 2 MiB UTF-8 limit before sending.
+
+The companion repeats the size and engine allowlist checks, writes the configuration to a uniquely named temporary file with owner-only permissions where supported, invokes a fixed argument vector (never a shell), suppresses stdout/stderr, applies a 10-second timeout, and removes the temporary file in a `finally` block. Responses contain only a boolean and a bounded status code; diagnostics and configuration contents are never returned.
+
+Commands are fixed:
+- sing-box: `sing-box check -c <temporary-file>`
+- mihomo: `mihomo -t -f <temporary-file>`
+
+This is a validation primitive, not a CONNECT operation. It does not install engines, fetch subscriptions, transform formats, persist configs, or start a tunnel. A format-specific adapter must produce the exact target engine configuration before calling this command. Version pinning and actual supported-version verification remain future work.
