@@ -1,15 +1,186 @@
 import { MESSAGE, NATIVE_PROTOCOL_VERSION } from "./shared/protocol.js";
+import { parseSubscription } from "./shared/config-parser.js";
+import { appEndpoint, assertAppResponseSize, normalizeAppState, parseChangesResponse } from "./shared/mikan-api.js";
 
 const NATIVE_HOST = "com.mikan.browser_client";
+const SYNC_ALARM = "mikan-subscription-sync";
+const SYNC_PERIOD_MINUTES = 30;
+const APP_NAME = "mikan/0.1.0";
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const existing = await chrome.storage.local.get(["settings", "profiles", "activeProfileId"]);
+  const existing = await chrome.storage.local.get(["settings", "profiles", "activeProfileId", "subscriptions"]);
   await chrome.storage.local.set({
     settings: existing.settings ?? { nativeHostEnabled: false },
     profiles: existing.profiles ?? [],
-    activeProfileId: existing.activeProfileId ?? null
+    activeProfileId: existing.activeProfileId ?? null,
+    subscriptions: existing.subscriptions ?? {}
   });
+  await ensureSyncAlarm();
 });
+
+chrome.runtime.onStartup.addListener(() => ensureSyncAlarm());
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === SYNC_ALARM) runScheduledSync();
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes.subscriptions || changes.profiles)) ensureSyncAlarm();
+});
+
+async function ensureSyncAlarm() {
+  const data = await chrome.storage.local.get(["subscriptions", "profiles"]);
+  const subscriptions = data.subscriptions && typeof data.subscriptions === "object" ? data.subscriptions : {};
+  const profiles = Array.isArray(data.profiles) ? data.profiles : [];
+  const hasSubscriptions = profiles.some(profile => profile.type === "subscription" && subscriptions[profile.id]?.url);
+  if (!hasSubscriptions) {
+    await chrome.alarms.clear(SYNC_ALARM);
+    return;
+  }
+  const existing = await chrome.alarms.get(SYNC_ALARM);
+  if (!existing) chrome.alarms.create(SYNC_ALARM, { delayInMinutes: 1, periodInMinutes: SYNC_PERIOD_MINUTES });
+}
+
+async function readLimited(response, limit) {
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) throw new Error("Response exceeds the configured size limit.");
+  if (!response.body) throw new Error("Empty response body.");
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        throw new Error("Response exceeds the configured size limit.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
+async function fetchWithTimeout(url, headers, timeoutMs, limit) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url.href, {
+      method: "GET", cache: "no-store", credentials: "omit", redirect: "error",
+      referrerPolicy: "no-referrer", signal: controller.signal, headers
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return await readLimited(response, limit);
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("Request timed out.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function refreshSubscriptionMetadata(subscription) {
+  const url = new URL(subscription.url);
+  const body = await fetchWithTimeout(url, {
+    "Accept": "application/json, application/yaml, text/yaml, text/plain, */*",
+    "X-Mikan-App": APP_NAME,
+    "X-Mikan-Features": "conn"
+  }, 15000, 2 * 1024 * 1024);
+  const parsed = parseSubscription(body);
+  return {
+    ...subscription,
+    format: parsed.format,
+    connVersion: null,
+    serverCount: parsed.count,
+    servers: parsed.entries,
+    title: "Profile-Title",
+    fetchedAt: new Date().toISOString()
+  };
+}
+
+async function fetchAppJson(url) {
+  const text = assertAppResponseSize(await fetchWithTimeout(url, {
+    "Accept": "application/json",
+    "X-Mikan-App": APP_NAME
+  }, 12000, 128 * 1024));
+  try { return JSON.parse(text); } catch { throw new Error("Mikan returned invalid JSON."); }
+}
+
+async function syncOneSubscription(profileId, subscription) {
+  const originPattern = "https://" + new URL(subscription.url).hostname + "/*";
+  const granted = await chrome.permissions.contains({ origins: [originPattern] });
+  if (!granted) throw new Error("Host permission is not available; open settings and re-import or re-authorize this subscription.");
+  let next = { ...subscription };
+  let changed = true;
+  if (next.connVersion) {
+    const changesUrl = appEndpoint(next.url, "changes");
+    changesUrl.searchParams.set("since", next.connVersion);
+    changesUrl.searchParams.set("wait", "0");
+    const result = parseChangesResponse(await fetchAppJson(changesUrl));
+    changed = result.changed;
+    next.connVersion = result.version;
+    next.nextCheckSeconds = result.next;
+  }
+  if (changed) {
+    const url = new URL(next.url);
+    const body = await fetchWithTimeout(url, {
+      "Accept": "application/json, application/yaml, text/yaml, text/plain, */*",
+      "X-Mikan-App": APP_NAME,
+      "X-Mikan-Features": "conn"
+    }, 15000, 2 * 1024 * 1024);
+    const parsed = parseSubscription(body);
+    next = {
+      ...next,
+      format: parsed.format,
+      serverCount: parsed.count,
+      servers: parsed.entries,
+      title: next.title || url.hostname,
+      fetchedAt: new Date().toISOString()
+    };
+  }
+  if (next.connVersion) {
+    // The change endpoint's opaque version is authoritative when available.
+  }
+  const stateUrl = appEndpoint(next.url, "state");
+  next.appState = normalizeAppState(await fetchAppJson(stateUrl));
+  next.appStateFetchedAt = new Date().toISOString();
+  next.lastBackgroundSyncAt = new Date().toISOString();
+  next.lastBackgroundSyncError = null;
+  return next;
+}
+
+let syncInProgress = false;
+async function runScheduledSync() {
+  if (syncInProgress) return;
+  syncInProgress = true;
+  try {
+    const data = await chrome.storage.local.get(["subscriptions", "profiles"]);
+    const subscriptions = data.subscriptions && typeof data.subscriptions === "object" ? { ...data.subscriptions } : {};
+    const profiles = Array.isArray(data.profiles) ? data.profiles : [];
+    let changed = false;
+    for (const profile of profiles) {
+      if (profile.type !== "subscription" || !subscriptions[profile.id]?.url) continue;
+      try {
+        subscriptions[profile.id] = await syncOneSubscription(profile.id, subscriptions[profile.id]);
+      } catch (error) {
+        subscriptions[profile.id] = {
+          ...subscriptions[profile.id],
+          lastBackgroundSyncAt: new Date().toISOString(),
+          lastBackgroundSyncError: String(error?.message || "Background sync failed.").slice(0, 240)
+        };
+      }
+      changed = true;
+    }
+    if (changed) await chrome.storage.local.set({ subscriptions });
+  } finally {
+    syncInProgress = false;
+  }
+}
 
 function requestNative(type) {
   return new Promise((resolve, reject) => {
@@ -49,7 +220,6 @@ function requestNative(type) {
     }
   });
 }
-
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
