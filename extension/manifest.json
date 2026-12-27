@@ -19,5 +19,6 @@
   ],
   "optional_host_permissions": [
     "https://*/*"
-  ]
+  ],
+  "minimum_chrome_version": "105"
 }
