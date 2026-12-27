@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Mikan Browser Client",
+  "version": "0.1.0",
+  "description": "A browser companion for managing Mikan connection profiles.",
+  "action": {
+    "default_title": "Mikan",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "options_page": "options.html",
+  "permissions": [
+    "storage",
+    "nativeMessaging",
+    "alarms",
+    "proxy"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "minimum_chrome_version": "105"
+}

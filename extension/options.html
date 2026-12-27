@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mikan — Settings</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="options">
+    <header class="brand"><span class="brand-mark">m</span><span>mikan</span></header>
+    <p class="eyebrow" style="margin-top:32px" data-i18n="app.yourClient">YOUR CLIENT</p>
+    <h1 data-i18n="app.profiles">Profiles & settings</h1>
+    <section class="settings-card">
+      <div class="section-heading">
+        <div><strong data-i18n="app.language">Language</strong><p class="muted" data-i18n="app.languageHelp">Automatically follows your browser or operating-system language unless you choose a language here.</p></div>
+      </div>
+      <label for="languagePreference" data-i18n="app.language">Language</label>
+      <select id="languagePreference">
+        <option value="system" data-i18n="app.languageSystem">System default</option>
+        <option value="en">English</option>
+        <option value="ru">Русский</option>
+        <option value="nl">Nederlands</option>
+      </select>
+    </section>
+    <section class="settings-card">
+      <div class="section-heading">
+        <div><strong data-i18n="app.connectionProfiles">Connection profiles</strong><p class="muted">Manage local profiles and choose which one is active.</p></div>
+        <span id="profileCount" class="count-pill">0</span>
+      </div>
+      <div id="profileList" class="profile-list" aria-live="polite"></div>
+      <form id="profileForm" class="profile-form">
+        <label for="profileName">Profile name</label>
+        <input id="profileName" type="text" maxlength="48" placeholder="e.g. Personal" required>
+        <label for="profileType">Profile type</label>
+        <select id="profileType">
+          <option value="manual">Manual profile</option>
+        </select>
+        <label for="profileNote">Note <span class="muted">(optional)</span></label>
+        <input id="profileNote" type="text" maxlength="100" placeholder="Short description">
+        <button class="primary form-submit" type="submit">Add profile</button>
+        <p id="formMessage" class="form-message" role="status"></p>
+      </form>
+    </section>
+    <section class="settings-card">
+      <div class="section-heading">
+        <div><strong data-i18n="app.subscription">Mikan subscription</strong><p class="muted"><span data-i18n="app.importDescription">Import an HTTPS subscription URL and read the metadata provided by your panel.</span></p></div>
+      </div>
+      <form id="subscriptionForm" class="profile-form">
+        <label for="subscriptionName">Display name</label>
+        <input id="subscriptionName" type="text" maxlength="48" placeholder="e.g. My Mikan" required>
+        <label for="subscriptionUrl">Subscription URL</label>
+        <input id="subscriptionUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://…" required>
+        <button id="importSubscriptionButton" class="primary form-submit" type="submit">Import subscription</button>
+        <p id="subscriptionMessage" class="form-message" role="status"></p>
+      </form>
+      <div id="subscriptionList" class="profile-list" aria-live="polite"></div>
+      <p class="muted security-note">Subscription links are credentials. They are stored in this Chrome profile's local extension storage. They are not encrypted by this extension or sent to our servers. Remove a subscription here to delete its saved link.</p>
+    </section>
+    <section class="settings-card">
+      <div class="field">
+        <div><strong>Local companion integration</strong><p>Enable the future bridge to a separately installed local companion.</p></div>
+        <input id="nativeHostEnabled" type="checkbox" aria-label="Enable local companion integration">
+      </div>
+    </section>
+    <section class="settings-card">
+      <strong data-i18n="app.companion">Local companion connection</strong>
+      <p class="muted">Test whether the separately installed Native Messaging host can be reached. This does not start a VPN connection.</p>
+      <button id="testCompanionButton" class="secondary" type="button">Test local companion</button>
+      <p id="companionMessage" role="status" class="form-message"></p>
+    </section>
+    <button id="saveButton" class="secondary" type="button">Save settings</button>
+    <p id="saveMessage" role="status"></p>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

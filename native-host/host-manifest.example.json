@@ -1,0 +1,9 @@
+{
+  "name": "com.mikan.browser_client",
+  "description": "Mikan Browser Client local companion",
+  "path": "/ABSOLUTE/PATH/TO/MIKAN-HOST-LAUNCHER",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://REPLACE_WITH_PUBLISHED_EXTENSION_ID/"
+  ]
+}
