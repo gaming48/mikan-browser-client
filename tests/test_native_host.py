@@ -89,14 +89,17 @@ class NativeHostTests(unittest.TestCase):
                 return ProcessState("stopped")
         manager = FakeManager()
         message = {"version": 1, "requestId": "connect-1", "type": "CONNECT", "engine": "sing-box",
-                   "config": '{"inbounds":[{"type":"socks","tag":"local"}],"outbounds":[{"type":"direct"}]}'}
+                   "config": '{"inbounds":[{"type":"socks","tag":"local","listen":"127.0.0.1","listen_port":1080}],"outbounds":[{"type":"direct"}]}'}
         adapter = host.ENGINE_BY_NAME["sing-box"]
         with (patch.object(host.shutil, "which", return_value="/usr/bin/sing-box"),
-              patch.object(adapter, "validate", return_value=type("V", (), {"ok": True, "code": "valid"})())):
+              patch.object(adapter, "validate", return_value=type("V", (), {"ok": True, "code": "valid"})()),
+              patch.object(host, "wait_for_proxy", return_value=True)):
             result = host.handle_message(message, manager)
         self.assertTrue(result["ok"])
         self.assertEqual(result["type"], "CONNECT_RESULT")
         self.assertEqual(manager.started[0], "sing-box")
+        self.assertEqual(result["status"], "proxy_ready")
+        self.assertEqual(result["proxyEndpoint"]["port"], 1080)
 
     def test_connect_rejects_missing_local_proxy_inbound(self):
         message = {"version": 1, "requestId": "no-proxy", "type": "CONNECT", "engine": "sing-box",
