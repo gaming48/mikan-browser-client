@@ -8,6 +8,7 @@ const SYNC_PERIOD_MINUTES = 30;
 const APP_NAME = "mikan/0.1.0";
 
 chrome.runtime.onInstalled.addListener(async () => {
+  await clearBrowserProxy().catch(() => {});
   const existing = await chrome.storage.local.get(["settings", "profiles", "activeProfileId", "subscriptions"]);
   await chrome.storage.local.set({
     settings: existing.settings ?? { nativeHostEnabled: false },
@@ -183,6 +184,7 @@ async function applyBrowserProxy(endpoint) {
   if (!["controllable_by_this_extension", "controlled_by_this_extension"].includes(current.levelOfControl)) {
     throw new Error("Chrome proxy settings are controlled by browser policy or another extension.");
   }
+  await chrome.storage.local.set({ proxyRoutingActive: true, proxyEndpoint: endpoint });
   await chrome.proxy.settings.set({
     scope: "regular",
     value: { mode: "fixed_servers", rules: { singleProxy: { scheme: endpoint.scheme, host: endpoint.host, port: endpoint.port }, bypassList: ["<local>"] } }
@@ -192,7 +194,6 @@ async function applyBrowserProxy(endpoint) {
     await chrome.proxy.settings.clear({ scope: "regular" }).catch(() => {});
     throw new Error("Chrome did not accept the requested browser proxy settings.");
   }
-  await chrome.storage.local.set({ proxyRoutingActive: true, proxyEndpoint: endpoint });
 }
 
 async function clearBrowserProxy() {
@@ -247,7 +248,7 @@ function ensureNativePort() {
     if (nativeDisconnectRequested) {
       nativeDisconnectRequested = false;
     } else {
-      chrome.storage.local.get("connectionState").then((stored) => {
+      chrome.storage.local.get("connectionState").then(async (stored) => {
         if (stored.connectionState?.status === "engine_running" || stored.connectionState?.status === "browser_proxy_active") {
           await clearBrowserProxy().catch(() => {});
           return chrome.storage.local.set({ connectionState: { status: "error", code: "native_session_lost" } });
@@ -395,6 +396,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         : result.connection?.status === "stopped"
           ? { status: "disconnected" }
           : { status: result.connection?.status || "error", code: result.connection?.code || null };
+      if (result.connection?.status === "stopped") await clearBrowserProxy();
       if (result.connection?.status === "engine_running" && result.proxyEndpoint) {
         try {
           await applyBrowserProxy(result.proxyEndpoint);
