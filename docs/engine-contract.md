@@ -104,3 +104,16 @@ Until these decisions are confirmed and tested, the implementation remains a pro
 ## Current implementation boundary
 
 The first implementation milestone is deliberately read-only: the companion checks PATH for fixed executable names for sing-box and mihomo. It does not execute either binary to obtain a version, accept arbitrary executable paths, read engine configuration, or control a tunnel. Detection is not version verification. Before adding process launch or controller API access, define supported OS/version combinations, trusted install locations, privilege boundaries, configuration ownership, and secret handling.
+
+
+## Preliminary subscription protocol screening
+
+The extension now classifies parsed subscription entries against a conservative protocol allowlist for sing-box and mihomo. The result is stored as non-secret metadata and shown in the subscription profile UI:
+
+- `candidate`: every parsed entry uses a protocol in both preliminary allowlists.
+- `partial`: at least one entry is recognized by an allowlist, but one or more protocols are not.
+- `unsupported`: the format is unknown, the list is empty, or no protocol is recognized.
+
+This is deliberately **not** a configuration compiler or a validation result from either engine. The parser currently retains only display-safe server summaries and drops credentials and transport/security parameters. Therefore the screening cannot produce runnable engine configuration, prove that a node is usable, or verify engine-version compatibility. No raw subscription payload or credentials are persisted by this screening step.
+
+Before generating runnable configurations, the next implementation must add a transient, size-bounded configuration handoff to the companion, explicit schema/format adapters, and validation using a pinned installed engine version. The companion must keep credential-bearing material out of logs and responses, stage files atomically, and preserve rollback. Until then, the UI labels this result as preliminary protocol screening only.
