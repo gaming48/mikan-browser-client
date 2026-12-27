@@ -63,7 +63,17 @@ def _mihomo_endpoint(config_text):
             try:
                 duplicate = key in mapping
             except TypeError:
-                return {}
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    "unhashable mapping key is not allowed",
+                    key_node.start_mark,
+                )
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    "YAML merge keys are not allowed in proxy settings",
+                    key_node.start_mark,
+                )
             if duplicate:
                 raise yaml.constructor.ConstructorError(
                     "while constructing a mapping", node.start_mark,
