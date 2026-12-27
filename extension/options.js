@@ -139,7 +139,7 @@ async function readLimitedBody(response, limit = 2 * 1024 * 1024) {
 
 async function fetchSubscription(rawUrl) {
   const url = validateSubscriptionUrl(rawUrl);
-  const originPattern = url.origin + "/*";
+  const originPattern = "https://" + url.hostname + "/*";
   const granted = await chrome.permissions.request({ origins: [originPattern] });
   if (!granted) throw new Error("Permission to access this subscription host was not granted.");
   const controller = new AbortController();
