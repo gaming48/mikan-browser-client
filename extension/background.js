@@ -227,7 +227,7 @@ function ensureNativePort() {
     }
     const expected = {
       PING: "PONG", GET_STATUS: "STATUS", VALIDATE_CONFIG: "VALIDATION",
-      CONNECT: "CONNECT_RESULT", DISCONNECT: "DISCONNECT_RESULT"
+      CONNECT: "CONNECT_RESULT", DISCONNECT: "DISCONNECT_RESULT", VERIFY_EGRESS: "EGRESS_RESULT"
     }[pending.type];
     if (response.type === "error") {
       nativePending.delete(response.requestId);
@@ -276,7 +276,7 @@ function requestNative(type, payload = {}) {
   const requestId = crypto.randomUUID();
   const expected = {
     PING: "PONG", GET_STATUS: "STATUS", VALIDATE_CONFIG: "VALIDATION",
-    CONNECT: "CONNECT_RESULT", DISCONNECT: "DISCONNECT_RESULT"
+    CONNECT: "CONNECT_RESULT", DISCONNECT: "DISCONNECT_RESULT", VERIFY_EGRESS: "EGRESS_RESULT"
   }[type];
 
   const validateResponse = (response) => {
@@ -305,7 +305,7 @@ function requestNative(type, payload = {}) {
     const timeout = setTimeout(() => {
       nativePending.delete(requestId);
       reject(new Error("Local companion timed out."));
-    }, type === "VALIDATE_CONFIG" || type === "CONNECT" ? 20000 : 5000);
+    }, type === "VALIDATE_CONFIG" || type === "CONNECT" ? 20000 : type === "VERIFY_EGRESS" ? 12000 : 5000);
     nativePending.set(requestId, { resolve, reject, timeout, type });
     try {
       ensureNativePort().postMessage({ version: NATIVE_PROTOCOL_VERSION, requestId, type, ...payload });
@@ -379,6 +379,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         : { status: "error", code: result.code || "connect_failed" };
       await chrome.storage.local.set({ connectionState });
       sendResponse({ ok: false, result: { status: result.status, engine: result.engine, code: result.code } });
+    }, (error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message?.type === MESSAGE.NATIVE_VERIFY_EGRESS) {
+    requestNative("VERIFY_EGRESS").then(async (result) => {
+      const checkedAt = new Date().toISOString();
+      const stored = await chrome.storage.local.get("connectionState");
+      if (stored.connectionState?.status === "browser_proxy_active") {
+        await chrome.storage.local.set({ connectionState: { ...stored.connectionState, egressVerified: result.verified === true, egressCheckedAt: checkedAt, egressCode: result.code } });
+      }
+      sendResponse({ ok: result.ok === true, verified: result.verified === true, code: result.code });
     }, (error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
