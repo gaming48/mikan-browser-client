@@ -363,8 +363,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         return;
       }
+      const saved = await chrome.storage.local.get(["proxyRoutingActive", "connectionState"]);
       const connectionState = result.code === "another_engine_running"
-        ? { status: "engine_running", engine: result.engine, note: "A different engine configuration is already running; it was left unchanged." }
+        ? saved.proxyRoutingActive && saved.connectionState?.status === "browser_proxy_active"
+          ? { ...saved.connectionState, note: "A different engine configuration is already running; it was left unchanged." }
+          : { status: "engine_running", engine: result.engine, note: "A different engine configuration is already running; it was left unchanged." }
         : { status: "error", code: result.code || "connect_failed" };
       await chrome.storage.local.set({ connectionState });
       sendResponse({ ok: false, result: { status: result.status, engine: result.engine, code: result.code } });
