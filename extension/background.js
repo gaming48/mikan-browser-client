@@ -168,7 +168,7 @@ async function runScheduledSync() {
   }
 }
 
-function requestNative(type) {
+function requestNative(type, payload = {}) {
   return new Promise((resolve, reject) => {
     let settled = false;
     let port;
@@ -189,7 +189,7 @@ function requestNative(type) {
           finish(new Error("Local companion returned an invalid response."));
           return;
         }
-        const expectedType = type === "PING" ? "PONG" : "STATUS";
+        const expectedType = type === "PING" ? "PONG" : type === "GET_STATUS" ? "STATUS" : "VALIDATION";
         if (response.type !== expectedType) {
           finish(new Error("Local companion returned an unexpected response."));
           return;
@@ -200,7 +200,7 @@ function requestNative(type) {
         const reason = chrome.runtime.lastError?.message;
         finish(new Error(reason ? "Local companion unavailable: " + reason : "Local companion disconnected."));
       });
-      port.postMessage({ version: NATIVE_PROTOCOL_VERSION, requestId, type });
+      port.postMessage({ version: NATIVE_PROTOCOL_VERSION, requestId, type, ...payload });
     } catch {
       finish(new Error("Local companion is not installed or could not be started."));
     }
@@ -224,6 +224,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === MESSAGE.NATIVE_PING) {
     requestNative("PING").then(
       (result) => sendResponse({ ok: true, hostVersion: result.hostVersion }),
+      (error) => sendResponse({ ok: false, error: error.message })
+    );
+    return true;
+  }
+  if (message?.type === MESSAGE.NATIVE_VALIDATE_CONFIG) {
+    if (!["sing-box", "mihomo"].includes(message.engine) || typeof message.config !== "string" || new TextEncoder().encode(message.config).byteLength > 2 * 1024 * 1024) {
+      sendResponse({ ok: false, error: "Invalid or oversized engine configuration." });
+      return false;
+    }
+    requestNative("VALIDATE_CONFIG", { engine: message.engine, config: message.config }).then(
+      (result) => sendResponse({ ok: true, validation: { ok: result.ok === true, code: result.code } }),
       (error) => sendResponse({ ok: false, error: error.message })
     );
     return true;
