@@ -271,6 +271,7 @@ async function validateSubscriptionConfig(profileId, engine, button, statusNode)
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     let configText;
+    let configContentType = "";
     try {
       const response = await fetch(configUrl.href, {
         method: "GET",
@@ -286,9 +287,12 @@ async function validateSubscriptionConfig(profileId, engine, button, statusNode)
         }
       });
       if (!response.ok) throw new Error("Mikan returned HTTP " + response.status + " for the " + engine + " format.");
-      const contentType = (response.headers.get("content-type") || "").toLowerCase();
-      if (contentType.includes("text/html")) throw new Error("Mikan returned HTML instead of an engine configuration.");
-      configText = await readLimitedBody(response, 2 *  1024 * 1024);
+      configContentType = (response.headers.get("content-type") || "").toLowerCase();
+      if (configContentType.includes("text/html")) throw new Error("Mikan returned HTML instead of an engine configuration.");
+      if (engine === "mihomo" && !configContentType.includes("yaml")) {
+        throw new Error("Mikan did not return a YAML Clash profile for the mihomo format request.");
+      }
+      configText = await readLimitedBody(response, 2 * 1024 * 1024);
     } finally {
       clearTimeout(timeout);
     }
