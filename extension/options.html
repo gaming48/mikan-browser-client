@@ -9,18 +9,33 @@
 <body>
   <main class="options">
     <header class="brand"><span class="brand-mark">m</span><span>mikan</span></header>
-    <p class="eyebrow" style="margin-top:32px">PREFERENCES</p>
-    <h1>Client settings</h1>
+    <p class="eyebrow" style="margin-top:32px">YOUR CLIENT</p>
+    <h1>Profiles & settings</h1>
     <section class="settings-card">
-      <div class="field">
-        <div><strong>Local companion integration</strong><p>Allow the extension to use a separately installed native companion when integration is implemented.</p></div>
-        <input id="nativeHostEnabled" type="checkbox" aria-label="Enable local companion integration">
+      <div class="section-heading">
+        <div><strong>Connection profiles</strong><p class="muted">Manage profile labels locally. Connection and subscription import will be added after the Mikan format is confirmed.</p></div>
+        <span id="profileCount" class="count-pill">0</span>
       </div>
+      <div id="profileList" class="profile-list" aria-live="polite"></div>
+      <form id="profileForm" class="profile-form">
+        <label for="profileName">Profile name</label>
+        <input id="profileName" type="text" maxlength="48" placeholder="e.g. Personal" required>
+        <label for="profileType">Profile type</label>
+        <select id="profileType">
+          <option value="subscription">Mikan subscription</option>
+          <option value="manual">Manual profile</option>
+        </select>
+        <label for="profileNote">Note <span class="muted">(optional)</span></label>
+        <input id="profileNote" type="text" maxlength="100" placeholder="Short description">
+        <button class="primary form-submit" type="submit">Add profile</button>
+        <p id="formMessage" class="form-message" role="status"></p>
+      </form>
     </section>
     <section class="settings-card">
-      <strong>Subscription profiles</strong>
-      <p class="muted">Profile import and synchronization are planned. Do not paste subscription secrets into this early preview.</p>
-      <p id="profileCount" class="muted">0 profiles</p>
+      <div class="field">
+        <div><strong>Local companion integration</strong><p>Enable the future bridge to a separately installed local companion.</p></div>
+        <input id="nativeHostEnabled" type="checkbox" aria-label="Enable local companion integration">
+      </div>
     </section>
     <button id="saveButton" class="secondary" type="button">Save settings</button>
     <p id="saveMessage" role="status"></p>
