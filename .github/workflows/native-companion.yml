@@ -1,0 +1,55 @@
+name: Native companion packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package native companion (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: linux-x64
+          - os: macos-latest
+            artifact: macos-arm64
+          - os: windows-latest
+            artifact: windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install packager
+        run: python -m pip install --upgrade pyinstaller
+      - name: Build native host
+        run: pyinstaller --noconfirm --clean --onefile --name mikan-native-host --paths native-host native-host/host.py
+      - name: Build installer
+        run: pyinstaller --noconfirm --clean --onefile --name mikan-native-host-installer native-host/installer.py
+      - name: Stage package
+        shell: bash
+        run: |
+          mkdir -p package
+          cp dist/mikan-native-host* package/
+          cp native-host/README.md package/INSTALLATION.md
+          cp shared/native-protocol.json package/
+          cd package
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a ../mikan-native-companion-${{ matrix.artifact }}.zip *
+          else
+            tar -czf ../mikan-native-companion-${{ matrix.artifact }}.tar.gz *
+          fi
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikan-native-companion-${{ matrix.artifact }}
+          path: mikan-native-companion-${{ matrix.artifact }}.*
+          if-no-files-found: error
