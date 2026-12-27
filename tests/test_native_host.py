@@ -98,6 +98,36 @@ class NativeHostTests(unittest.TestCase):
         self.assertEqual(result["type"], "CONNECT_RESULT")
         self.assertEqual(manager.started[0], "sing-box")
 
+    def test_connect_rejects_missing_local_proxy_inbound(self):
+        message = {"version": 1, "requestId": "no-proxy", "type": "CONNECT", "engine": "sing-box",
+                   "config": '{"inbounds":[],"outbounds":[{"type":"direct"}]}'}
+        with patch.object(host.shutil, "which", return_value="/usr/bin/sing-box"):
+            result = host.handle_message(message)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["code"], "proxy_inbound_unsupported")
+
+    def test_connect_requires_proxy_readiness(self):
+        class FakeManager:
+            proxy_endpoint = None
+            def start(self, adapter, executable, config):
+                from engines.process_manager import ProcessState
+                return ProcessState("running", engine=adapter.name, pid=1234)
+            def stop(self):
+                self.stopped = True
+                from engines.process_manager import ProcessState
+                return ProcessState("stopped")
+        manager = FakeManager()
+        config = '{"inbounds":[{"type":"mixed","listen":"127.0.0.1","listen_port":1080}],"outbounds":[{"type":"direct"}]}'
+        adapter = host.ENGINE_BY_NAME["sing-box"]
+        with (patch.object(host.shutil, "which", return_value="/usr/bin/sing-box"),
+              patch.object(adapter, "validate", return_value=type("V", (), {"ok": True, "code": "valid"})()),
+              patch.object(host, "wait_for_proxy", return_value=False)):
+            result = host.handle_message({"version": 1, "requestId": "probe-fail", "type": "CONNECT",
+                                          "engine": "sing-box", "config": config}, manager)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["code"], "proxy_not_ready")
+        self.assertTrue(manager.stopped)
+
     def test_disconnect_is_idempotent(self):
         class FakeManager:
             def stop(self):
