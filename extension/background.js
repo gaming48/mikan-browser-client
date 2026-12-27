@@ -18,7 +18,10 @@ chrome.runtime.onInstalled.addListener(async () => {
   await ensureSyncAlarm();
 });
 
-chrome.runtime.onStartup.addListener(() => ensureSyncAlarm());
+chrome.runtime.onStartup.addListener(async () => {
+  await clearBrowserProxy().catch(() => {});
+  await ensureSyncAlarm();
+});
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === SYNC_ALARM) runScheduledSync();
 });
@@ -172,6 +175,34 @@ let nativePort = null;
 let nativeDisconnectRequested = false;
 const nativePending = new Map();
 
+async function applyBrowserProxy(endpoint) {
+  if (!endpoint || endpoint.host !== "127.0.0.1" || !Number.isInteger(endpoint.port) || endpoint.port < 1 || endpoint.port > 65535 || !["http", "socks5"].includes(endpoint.scheme)) {
+    throw new Error("The companion returned an unsupported local proxy endpoint.");
+  }
+  const current = await chrome.proxy.settings.get({ incognito: false });
+  if (!["controllable_by_this_extension", "controlled_by_this_extension"].includes(current.levelOfControl)) {
+    throw new Error("Chrome proxy settings are controlled by browser policy or another extension.");
+  }
+  await chrome.proxy.settings.set({
+    scope: "regular",
+    value: { mode: "fixed_servers", rules: { singleProxy: { scheme: endpoint.scheme, host: endpoint.host, port: endpoint.port }, bypassList: ["<local>"] } }
+  });
+  const applied = await chrome.proxy.settings.get({ incognito: false });
+  if (applied.levelOfControl !== "controlled_by_this_extension" || applied.value?.mode !== "fixed_servers") {
+    await chrome.proxy.settings.clear({ scope: "regular" }).catch(() => {});
+    throw new Error("Chrome did not accept the requested browser proxy settings.");
+  }
+  await chrome.storage.local.set({ proxyRoutingActive: true, proxyEndpoint: endpoint });
+}
+
+async function clearBrowserProxy() {
+  const state = await chrome.storage.local.get("proxyRoutingActive");
+  if (!state.proxyRoutingActive) return;
+  await chrome.proxy.settings.clear({ scope: "regular" });
+  await chrome.storage.local.set({ proxyRoutingActive: false, proxyEndpoint: null });
+}
+
+
 function ensureNativePort() {
   if (nativePort) return nativePort;
   const port = chrome.runtime.connectNative(NATIVE_HOST);
@@ -217,7 +248,8 @@ function ensureNativePort() {
       nativeDisconnectRequested = false;
     } else {
       chrome.storage.local.get("connectionState").then((stored) => {
-        if (stored.connectionState?.status === "engine_running") {
+        if (stored.connectionState?.status === "engine_running" || stored.connectionState?.status === "browser_proxy_active") {
+          await clearBrowserProxy().catch(() => {});
           return chrome.storage.local.set({ connectionState: { status: "error", code: "native_session_lost" } });
         }
       }).catch(() => {});
@@ -314,26 +346,46 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     requestNative("CONNECT", { engine: message.engine, config: message.config }).then(async (result) => {
-      const connectionState = result.ok
-        ? { status: "engine_running", engine: result.engine, note: "Process started; network readiness is not verified." }
-        : result.code === "another_engine_running"
-          ? { status: "engine_running", engine: result.engine, note: "A different engine configuration is already running; it was left unchanged." }
-          : { status: "error", code: result.code || "connect_failed" };
+      if (result.ok === true) {
+        try {
+          await applyBrowserProxy(result.proxyEndpoint);
+          const connectionState = { status: "browser_proxy_active", engine: result.engine, proxyEndpoint: result.proxyEndpoint };
+          await chrome.storage.local.set({ connectionState });
+          sendResponse({ ok: true, result: { status: result.status, engine: result.engine, proxyEndpoint: result.proxyEndpoint } });
+        } catch (proxyError) {
+          nativeDisconnectRequested = true;
+          await requestNative("DISCONNECT").catch(() => {});
+          await clearBrowserProxy().catch(() => {});
+          await chrome.storage.local.set({ connectionState: { status: "error", code: "browser_proxy_apply_failed" } });
+          sendResponse({ ok: false, error: proxyError.message });
+        }
+        return;
+      }
+      const connectionState = result.code === "another_engine_running"
+        ? { status: "engine_running", engine: result.engine, note: "A different engine configuration is already running; it was left unchanged." }
+        : { status: "error", code: result.code || "connect_failed" };
       await chrome.storage.local.set({ connectionState });
-      sendResponse({ ok: result.ok === true, result: { status: result.status, engine: result.engine, code: result.code } });
+      sendResponse({ ok: false, result: { status: result.status, engine: result.engine, code: result.code } });
     }, (error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
   if (message?.type === MESSAGE.NATIVE_DISCONNECT) {
-    nativeDisconnectRequested = true;
-    requestNative("DISCONNECT").then(async (result) => {
-      const connectionState = result.ok
-        ? { status: "disconnected" }
-        : { status: "error", code: result.code || "disconnect_failed" };
-      await chrome.storage.local.set({ connectionState });
-      if (result.ok !== true) nativeDisconnectRequested = false;
-      sendResponse({ ok: result.ok === true, result: { status: result.status, code: result.code } });
-    }, (error) => { nativeDisconnectRequested = false; sendResponse({ ok: false, error: error.message }); });
+    (async () => {
+      try {
+        await clearBrowserProxy();
+        nativeDisconnectRequested = true;
+        const result = await requestNative("DISCONNECT");
+        const connectionState = result.ok
+          ? { status: "disconnected" }
+          : { status: "error", code: result.code || "disconnect_failed" };
+        await chrome.storage.local.set({ connectionState });
+        if (result.ok !== true) nativeDisconnectRequested = false;
+        sendResponse({ ok: result.ok === true, result: { status: result.status, code: result.code } });
+      } catch (error) {
+        nativeDisconnectRequested = false;
+        sendResponse({ ok: false, error: error.message });
+      }
+    })();
     return true;
   }
   if (message?.type === MESSAGE.NATIVE_STATUS) {
@@ -343,8 +395,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         : result.connection?.status === "stopped"
           ? { status: "disconnected" }
           : { status: result.connection?.status || "error", code: result.connection?.code || null };
+      if (result.connection?.status === "engine_running" && result.proxyEndpoint) {
+        try {
+          await applyBrowserProxy(result.proxyEndpoint);
+          connectionState.status = "browser_proxy_active";
+          connectionState.proxyEndpoint = result.proxyEndpoint;
+        } catch {
+          connectionState.status = "error";
+          connectionState.code = "browser_proxy_apply_failed";
+        }
+      }
       await chrome.storage.local.set({ connectionState });
-      sendResponse({ ok: true, status: result.connection, engine: result.engine, engines: result.engines, hostVersion: result.hostVersion });
+      sendResponse({ ok: true, status: result.connection, proxyEndpoint: result.proxyEndpoint, engine: result.engine, engines: result.engines, hostVersion: result.hostVersion });
     }, (error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
