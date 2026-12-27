@@ -28,3 +28,14 @@
 - Real connect/disconnect operations and live traffic statistics.
 
 Do not treat the displayed connection state or profile metadata as proof of an active network tunnel.
+
+## Native companion smoke test
+
+The Native Messaging host is a protocol skeleton, not a tunnel implementation.
+
+- Run `python -m unittest discover -s tests -v` from the repository root.
+- Follow `native-host/README.md` to create a machine-local host manifest and register it with Chrome. The example manifest is not install-ready.
+- Reload the unpacked extension after adding the `nativeMessaging` permission.
+- Open Settings and run **Test local companion**.
+- A successful result confirms only a valid PING/PONG exchange. The status response intentionally reports that no network engine is configured.
+- Verify that missing host registration produces a clear unavailable message and does not break the rest of the extension.
