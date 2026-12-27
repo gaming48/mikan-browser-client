@@ -1,6 +1,6 @@
 # Mikan subscription integration
 
-This document records the upstream contract found in the Mikan source documentation. It is a design reference, not an implementation of subscription fetching.
+This document records the upstream contract found in the Mikan source documentation and the implementation status of the browser client.
 
 Upstream references:
 - [Subscription specification](https://github.com/Miroshka000/mikan/blob/main/site/src/content/docs/en/subscriptions/spec.mdx)
@@ -39,7 +39,7 @@ The documented endpoints include:
 
 The app API requires a valid `X-Mikan-App` header, for example `mikan/1.0.0`, and also uses the documented app/device headers. Without the required header, an unsupported endpoint or an older panel may return `404`.
 
-For the change loop, the app first fetches the subscription and retains `X-Mikan-Conn`, then calls `GET /app/changes?since=<version>&wait=20`. When `changed` is true, it fetches the subscription again. A client must retain the version as a string.
+For the change loop, the app first fetches the subscription and retains `X-Mikan-Conn`, then calls `GET /app/changes?since=<version>&wait=0` (or a bounded long poll up to 20 seconds). When `changed` is true, it fetches the subscription again. A client must retain the version as a string. The API also returns a `next` hint; versions are opaque strings and must never be parsed as numbers.
 
 ## Implementation constraints
 
@@ -53,12 +53,12 @@ For the change loop, the app first fetches the subscription and retains `X-Mikan
 
 ## Subscription import implementation
 
-The options page can import an HTTPS subscription URL after a user-initiated optional host permission grant for that origin. The request uses `cache: no-store`, omits credentials and referrer, rejects redirects, and has a 15-second timeout and 2 MiB response-body limit. HTML responses are rejected. The response body is read only to validate that a non-empty bounded response exists, then discarded; configuration parsing is not implemented here.
+The options page imports an HTTPS subscription URL after a user-initiated optional host permission grant for that origin. The request uses `cache: no-store`, omits credentials and referrer, rejects redirects, and has a 15-second timeout and 2 MiB response-body limit. HTML responses are rejected. It sends `X-Mikan-App: mikan/0.1.0` and requests the `conn` feature so the response can provide `X-Mikan-Conn`.
 
 The extension stores the subscription URL and a small set of response metadata in `chrome.storage.local`. Chrome local extension storage is not encrypted by this extension. The UI explicitly warns that the URL is a credential and offers removal. No URL, response body, or credential is logged or sent to a Mikan server by the extension itself.
 
-The import records `Profile-Title`, `Profile-Update-Interval`, `Support-Url`, and parsed numeric `Subscription-Userinfo` fields when present. It also parses bounded configuration payloads into a minimal server summary for sing-box JSON, Xray JSON arrays, Clash/Mihomo YAML proxy lists, and VLESS, VMess, Trojan, and Shadowsocks URI lines. The normalized summary contains only display name, protocol, hostname, and port; credentials, UUIDs, passwords, transport settings, and other configuration secrets are not retained in the summary. The raw payload is discarded after parsing. The YAML reader intentionally supports the common flat `proxies` list only; it is not a general-purpose YAML implementation. Unsupported or structurally different payloads fail closed. Mikan app API polling, automatic refresh, and tunnel control are not implemented.
+The import records `Profile-Title`, `Profile-Update-Interval`, `Support-Url`, and parsed numeric `Subscription-Userinfo` fields when present. It also parses bounded configuration payloads into a minimal server summary for sing-box JSON, Xray JSON arrays, Clash/Mihomo YAML proxy lists, and VLESS, VMess, Trojan, and Shadowsocks URI lines. The normalized summary contains only display name, protocol, hostname, and port; credentials, UUIDs, passwords, transport settings, and other configuration secrets are not retained in the summary. The raw payload is discarded after parsing. The YAML reader intentionally supports the common flat `proxies` list only; it is not a general-purpose YAML implementation. Unsupported or structurally different payloads fail closed. The options page exposes a manual **Sync Mikan** action. It checks `/app/changes` with `wait=0`, fetches the subscription again only when the connection version changed, then reads `/app/state`. API responses are fetched with `cache: no-store`, `credentials: omit`, redirects disabled, a 12-second timeout and a 128 KiB streaming size limit. Only allowlisted account fields are persisted: status, plan name, traffic counters, expiry, and device count/limit. Device IDs, renew URLs, balances, and arbitrary response fields are not retained. The API is read-only in this stage: no unbind, report, reach, or other POST endpoints are called. Panels without the app API return 404; manual subscription refresh remains available. No background polling is scheduled yet.
 
 ## Current implementation status
 
-Local profile metadata and the initial HTTPS subscription import flow are implemented. Configuration parsing, Mikan app API polling, automatic refresh, and tunnel control remain out of scope for this stage.
+Local profile metadata, HTTPS subscription import, bounded configuration parsing, and manual Mikan app API synchronization are implemented. Automatic scheduled polling, device management actions, and tunnel control remain out of scope.
