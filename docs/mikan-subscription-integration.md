@@ -51,6 +51,14 @@ For the change loop, the app first fetches the subscription and retains `X-Mikan
 6. Do not implement device unbinding or problem-report submission until the user-facing consent and authorization flows are designed.
 7. Confirm the native engine, supported platforms, and exact core version before selecting a default response format or advertising connect/disconnect functionality.
 
+## Subscription import implementation
+
+The options page can import an HTTPS subscription URL after a user-initiated optional host permission grant for that origin. The request uses `cache: no-store`, omits credentials and referrer, rejects redirects, and has a 15-second timeout and 2 MiB response-body limit. HTML responses are rejected. The response body is read only to validate that a non-empty bounded response exists, then discarded; configuration parsing is not implemented here.
+
+The extension stores the subscription URL and a small set of response metadata in `chrome.storage.local`. Chrome local extension storage is not encrypted by this extension. The UI explicitly warns that the URL is a credential and offers removal. No URL, response body, or credential is logged or sent to a Mikan server by the extension itself.
+
+The import currently records `Profile-Title`, `Profile-Update-Interval`, `Support-Url`, and parsed numeric `Subscription-Userinfo` fields when present. It does not yet parse configuration payloads, call the Mikan app API, refresh imported subscriptions, or control a tunnel.
+
 ## Current implementation status
 
-The extension currently stores only local profile metadata (name, type, note, creation time, and selected profile ID). It does not fetch subscriptions, store subscription URLs, parse configuration payloads, call the Mikan app API, or control a tunnel.
+Local profile metadata and the initial HTTPS subscription import flow are implemented. Configuration parsing, Mikan app API polling, automatic refresh, and tunnel control remain out of scope for this stage.
