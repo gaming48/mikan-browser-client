@@ -8,3 +8,6 @@ class MihomoAdapter(EngineAdapter):
 
     def validation_args(self, executable: str, config_path: str) -> list[str]:
         return [executable, "-t", "-f", config_path]
+
+    def start_args(self, executable: str, config_path: str) -> list[str]:
+        return [executable, "-f", config_path]
