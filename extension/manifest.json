@@ -14,7 +14,8 @@
   "options_page": "options.html",
   "permissions": [
     "storage",
-    "nativeMessaging"
+    "nativeMessaging",
+    "alarms"
   ],
   "optional_host_permissions": [
     "https://*/*"
