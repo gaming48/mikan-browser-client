@@ -5,10 +5,12 @@
 This repository now contains a minimal Python Native Messaging host at `host.py` and an example host manifest. It supports:
 
 - `PING` → `PONG` with the host version.
-- `GET_STATUS` → read-only discovery and an explicit `unsupported` connection state.
+- `GET_STATUS` → read-only engine discovery and the process state owned by the current Native Messaging session.
 - `VALIDATE_CONFIG` → transient validation using an installed sing-box or mihomo executable.
+- `CONNECT` → validates and starts one foreground engine process in the current Native Messaging session.
+- `DISCONNECT` → stops the managed process and confirms the stop result.
 
-It deliberately does **not** implement `CONNECT`, `DISCONNECT`, subscription fetching, persistent config staging, privilege elevation, or system route changes. Unknown commands are rejected.
+It does **not** fetch subscriptions itself, persist raw engine configurations, elevate privileges, install a system proxy, or change system routes. TUN-mode configurations are rejected. The process-running state is not a verified network connection; traffic readiness and routing are not yet implemented. Unknown commands are rejected.
 
 ## Protocol framing
 
@@ -53,7 +55,7 @@ Open the extension Options page and choose **Test local companion**. A successfu
 
 ## Engine discovery (read-only)
 
-The host checks the system PATH for a fixed allowlist of executable names for sing-box and mihomo. It does not execute discovered binaries, inspect arbitrary user-supplied paths, or expose local executable paths to the extension. A discovered executable is not a verified version and does not imply that a tunnel is configured or running. CONNECT/DISCONNECT remain unsupported.
+The host checks the system PATH for a fixed allowlist of executable names for sing-box and mihomo. It does not inspect arbitrary user-supplied paths or expose local executable paths to the extension. A discovered executable is not a verified version.
 
 
 ## Install a packaged companion (development build)
@@ -79,4 +81,4 @@ The `Native companion packages` workflow builds separate host and installer exec
 
 The installer copies the host into a stable per-user application-data directory, writes a Native Messaging manifest containing only the supplied extension origin, and registers it for the current user (Windows: HKCU; macOS/Linux: the Chrome per-user manifest directory). No administrator privileges are requested. Uninstall with `mikan-native-host-installer uninstall`; this removes the registration, manifest, and installed host binary.
 
-Do not use a package from an untrusted source. These artifacts are not code-signed, notarized, or auto-updated. The extension's native host ID must match the extension ID exactly. This installer does not install sing-box or mihomo and does not enable tunnel operations.
+Do not use a package from an untrusted source. These artifacts are not code-signed, notarized, or auto-updated. The extension's native host ID must match the extension ID exactly. This installer does not install sing-box or mihomo. The current session-scoped process commands are a development milestone and are not a production VPN connection.
