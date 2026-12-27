@@ -75,7 +75,9 @@ async function fetchWithTimeout(url, headers, timeoutMs, limit) {
       referrerPolicy: "no-referrer", signal: controller.signal, headers
     });
     if (!response.ok) throw new Error("HTTP " + response.status);
-    return await readLimited(response, limit);
+    const contentType = (response.headers.get("content-type") || "").toLowerCase();
+    if (contentType.includes("text/html")) throw new Error("Server returned HTML instead of a subscription/API response.");
+    return { body: await readLimited(response, limit), headers: response.headers };
   } catch (error) {
     if (error.name === "AbortError") throw new Error("Request timed out.");
     throw error;
@@ -86,7 +88,7 @@ async function fetchWithTimeout(url, headers, timeoutMs, limit) {
 
 async function refreshSubscriptionMetadata(subscription) {
   const url = new URL(subscription.url);
-  const body = await fetchWithTimeout(url, {
+  const response = await fetchWithTimeout(url, {
     "Accept": "application/json, application/yaml, text/yaml, text/plain, */*",
     "X-Mikan-App": APP_NAME,
     "X-Mikan-Features": "conn"
@@ -104,7 +106,7 @@ async function refreshSubscriptionMetadata(subscription) {
 }
 
 async function fetchAppJson(url) {
-  const text = assertAppResponseSize(await fetchWithTimeout(url, {
+  const response = await fetchWithTimeout(url, {
     "Accept": "application/json",
     "X-Mikan-App": APP_NAME
   }, 12000, 128 * 1024));
@@ -128,12 +130,12 @@ async function syncOneSubscription(profileId, subscription) {
   }
   if (changed) {
     const url = new URL(next.url);
-    const body = await fetchWithTimeout(url, {
+    const response = await fetchWithTimeout(url, {
       "Accept": "application/json, application/yaml, text/yaml, text/plain, */*",
       "X-Mikan-App": APP_NAME,
       "X-Mikan-Features": "conn"
     }, 15000, 2 * 1024 * 1024);
-    const parsed = parseSubscription(body);
+    const parsed = parseSubscription(response.body);
     next = {
       ...next,
       format: parsed.format,
