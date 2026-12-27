@@ -1,4 +1,5 @@
-import { parseSubscription } from "./shared/config-parser.js";\nconst toggle = document.getElementById("nativeHostEnabled");
+import { parseSubscription } from "./shared/config-parser.js";
+const toggle = document.getElementById("nativeHostEnabled");
 const message = document.getElementById("saveMessage");
 const profileList = document.getElementById("profileList");
 const profileCount = document.getElementById("profileCount");
@@ -134,7 +135,10 @@ async function readLimitedBody(response, limit = 2 * 1024 * 1024) {
   } finally {
     reader.releaseLock();
   }
-  return size;
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
 async function fetchSubscription(rawUrl) {
@@ -154,15 +158,19 @@ async function fetchSubscription(rawUrl) {
     if (!response.ok) throw new Error("Subscription server returned HTTP " + response.status + ".");
     const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
     if (contentType.includes("text/html")) throw new Error("The server returned an HTML page, not a subscription.");
-    const bodyBytes = await readLimitedBody(response);
-    if (!bodyBytes) throw new Error("The subscription response is empty.");
+    const body = await readLimitedBody(response);
+    if (!body.trim()) throw new Error("The subscription response is empty.");
+    const parsed = parseSubscription(body);
     return {
+      format: parsed.format,
+      serverCount: parsed.count,
+      servers: parsed.entries,
       title: response.headers.get("profile-title")?.slice(0, 120) || url.hostname,
       updateInterval: response.headers.get("profile-update-interval")?.slice(0, 40) || null,
       supportUrl: response.headers.get("support-url")?.slice(0, 500) || null,
       userinfo: parseSubscriptionUserinfo(response.headers.get("subscription-userinfo")),
       fetchedAt: new Date().toISOString(),
-      responseBytes: bodyBytes
+      responseBytes: new TextEncoder().encode(body).byteLength
     };
   } catch (error) {
     if (error.name === "AbortError") throw new Error("Subscription request timed out.");
@@ -230,7 +238,8 @@ async function renderSubscriptions() {
     const usageText = usage?.total && usage.download !== undefined
       ? " · " + formatBytes(usage.download) + " / " + formatBytes(usage.total)
       : "";
-    meta.textContent = "Last checked: " + fetched + usageText;
+    const configText = subscription.format ? " · " + subscription.format + " · " + (subscription.serverCount ?? 0) + " servers" : "";
+    meta.textContent = "Last checked: " + fetched + configText + usageText;
     details.append(title, meta);
     const actions = document.createElement("div");
     actions.className = "profile-actions";
