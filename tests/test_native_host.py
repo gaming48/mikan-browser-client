@@ -131,6 +131,28 @@ class NativeHostTests(unittest.TestCase):
         self.assertEqual(result["code"], "proxy_not_ready")
         self.assertTrue(manager.stopped)
 
+    def test_verify_egress_requires_running_engine(self):
+        class FakeManager:
+            proxy_endpoint = None
+            def status(self):
+                from engines.process_manager import ProcessState
+                return ProcessState("stopped")
+        result = host.handle_message({"version": 1, "requestId": "egress-stop", "type": "VERIFY_EGRESS"}, FakeManager())
+        self.assertFalse(result["verified"])
+        self.assertEqual(result["code"], "engine_not_running")
+
+    def test_verify_egress_reports_boolean_without_remote_data(self):
+        class FakeManager:
+            proxy_endpoint = {"host": "127.0.0.1", "port": 1080, "scheme": "socks5"}
+            def status(self):
+                from engines.process_manager import ProcessState
+                return ProcessState("running", engine="sing-box", pid=42)
+        with patch.object(host, "probe_proxy_egress", return_value=True):
+            result = host.handle_message({"version": 1, "requestId": "egress-ok", "type": "VERIFY_EGRESS"}, FakeManager())
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["code"], "egress_verified")
+        self.assertNotIn("body", result)
+
     def test_disconnect_is_idempotent(self):
         class FakeManager:
             def stop(self):
