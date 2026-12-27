@@ -251,7 +251,8 @@ async function syncMikanSubscription(profileId, button, statusNode) {
     button.disabled = false;
   }
 }
-\nfunction formatBytes(value) {
+
+function formatBytes(value) {
   if (!Number.isFinite(value) || value < 0) return null;
   if (value < 1024) return value + " B";
   const units = ["KiB", "MiB", "GiB", "TiB"];
