@@ -31,7 +31,7 @@ The supported request schema is in `../shared/native-protocol.json`.
    ```
 
 3. Copy `host-manifest.example.json` to a local manifest file (do not commit machine-specific paths).
-4. Replace `path` with the absolute path to the Python interpreter launcher or a packaged executable wrapper, and replace the extension ID in `allowed_origins` with the actual installed extension ID.
+4. Replace `path` with the absolute path to an executable launcher/wrapper that invokes `host.py` (or a packaged native executable), and replace the extension ID in `allowed_origins` with the actual installed extension ID.
 5. Register the manifest using the Chrome Native Messaging host registration mechanism for your operating system.
 
 The example manifest is intentionally not install-ready. A production installer must generate the correct absolute executable path and registry/plist/desktop registration for each supported OS. Never use a wildcard origin.
