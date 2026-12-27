@@ -133,10 +133,14 @@ class EngineProcessManager:
                     else:
                         os.killpg(process.pid, signal.SIGKILL)
                     process.wait(timeout=1)
-        except (OSError, ProcessLookupError, subprocess.TimeoutExpired):
-            pass
-        finally:
-            self._clear()
+        except subprocess.TimeoutExpired:
+            # Keep ownership and the config file so a later STOP can retry.
+            return ProcessState("error", engine=engine, code="stop_timeout")
+        except OSError:
+            # Do not discard the handle when termination could not be confirmed.
+            if process.poll() is None:
+                return ProcessState("error", engine=engine, code="stop_failed")
+        self._clear()
         return ProcessState("stopped", engine=engine)
 
     def close(self):
