@@ -63,9 +63,9 @@ def _status_response(request_id, manager):
     detected = detect_engines()
     available = next((item for item in detected if item.available), None)
     if state.status == "running":
-        connection = {"status": "engine_running", "message": "Engine process is running; network readiness and traffic routing are not verified."}
+        connection = {"status": "engine_running", "engine": state.engine, "message": "Engine process is running; network readiness and traffic routing are not verified."}
     elif state.status == "error":
-        connection = {"status": "error", "message": "Engine process exited or requires attention.", "code": state.code}
+        connection = {"status": "error", "engine": state.engine, "message": "Engine process exited or requires attention.", "code": state.code}
     else:
         connection = {"status": "stopped", "message": "No engine process is managed by this companion session."}
     return {
