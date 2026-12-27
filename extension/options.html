@@ -32,6 +32,21 @@
       </form>
     </section>
     <section class="settings-card">
+      <div class="section-heading">
+        <div><strong>Mikan subscription</strong><p class="muted">Import an HTTPS subscription URL and read the metadata provided by your panel.</p></div>
+      </div>
+      <form id="subscriptionForm" class="profile-form">
+        <label for="subscriptionName">Display name</label>
+        <input id="subscriptionName" type="text" maxlength="48" placeholder="e.g. My Mikan" required>
+        <label for="subscriptionUrl">Subscription URL</label>
+        <input id="subscriptionUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://…" required>
+        <button id="importSubscriptionButton" class="primary form-submit" type="submit">Import subscription</button>
+        <p id="subscriptionMessage" class="form-message" role="status"></p>
+      </form>
+      <div id="subscriptionList" class="profile-list" aria-live="polite"></div>
+      <p class="muted security-note">Subscription links are credentials. They are stored in this Chrome profile's local extension storage. They are not encrypted by this extension or sent to our servers. Remove a subscription here to delete its saved link.</p>
+    </section>
+    <section class="settings-card">
       <div class="field">
         <div><strong>Local companion integration</strong><p>Enable the future bridge to a separately installed local companion.</p></div>
         <input id="nativeHostEnabled" type="checkbox" aria-label="Enable local companion integration">
