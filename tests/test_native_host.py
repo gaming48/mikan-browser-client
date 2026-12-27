@@ -53,9 +53,8 @@ class NativeHostTests(unittest.TestCase):
 
     def test_validation_rejects_invalid_unicode_safely(self):
         result = host.handle_message({"version": 1, "requestId": "test-unicode", "type": "VALIDATE_CONFIG", "engine": "sing-box", "config": "\ud800"})
-        self.assertEqual(result["type"], "VALIDATION")
-        self.assertFalse(result["ok"])
-        self.assertEqual(result["code"], "invalid_config_encoding")
+        self.assertEqual(result["type"], "error")
+        self.assertEqual(result["error"], "invalid_config_encoding")
 
     def test_framing_round_trip(self):
         source = BytesIO()
