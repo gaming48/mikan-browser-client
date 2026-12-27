@@ -27,6 +27,7 @@ h1 span { color: var(--accent); }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #777d88; box-shadow: 0 0 0 4px #777d881a; }
 .status-dot.connected { background: #59c58a; box-shadow: 0 0 0 4px #59c58a20; }
 .status-dot.proxy-active { background: #e8a34b; box-shadow: 0 0 0 4px #e8a34b20; }
+.status-dot.proxy-error { background: #e06b62; box-shadow: 0 0 0 4px #e06b6220; }
 .muted, .notice { color: var(--muted); }
 .status-card .muted { font-size: 11px; margin: 9px 0 16px; }
 .primary { width: 100%; padding: 12px; border: 0; border-radius: 9px; background: var(--accent); color: #21180d; font-weight: 750; cursor: pointer; }
