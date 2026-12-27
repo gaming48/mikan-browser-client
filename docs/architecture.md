@@ -35,4 +35,4 @@ The extension must not assume a particular local daemon API. Before implementati
 
 ## Permissions
 
-Initial manifest requests only `storage`. Add permissions and host access only when a specific feature requires them, with a documented justification.
+The manifest requests `storage` and `nativeMessaging`. Native Messaging is used only for explicit health/status requests to the fixed host name; no web-accessible localhost endpoint or broad host permissions are requested. Reassess permissions whenever a feature is added.
