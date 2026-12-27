@@ -35,6 +35,13 @@ test("parses VLESS and Trojan URI links", () => {
   assert.equal(JSON.stringify(result).includes("password"), false);
 });
 
+test("parses base64-encoded URI subscriptions", () => {
+  const encoded = Buffer.from("vless://uuid@edge.example.com:443#Edge").toString("base64");
+  const result = parseSubscription(encoded);
+  assert.equal(result.format, "uri-base64");
+  assert.equal(result.entries[0].server, "edge.example.com");
+});
+
 test("rejects unknown and empty payloads", () => {
   assert.throws(() => parseSubscription("not a supported subscription"));
   assert.throws(() => parseSubscription(" "));
