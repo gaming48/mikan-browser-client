@@ -1,0 +1,56 @@
+# Mikan subscription integration
+
+This document records the upstream contract found in the Mikan source documentation. It is a design reference, not an implementation of subscription fetching.
+
+Upstream references:
+- [Subscription specification](https://github.com/Miroshka000/mikan/blob/main/site/src/content/docs/en/subscriptions/spec.mdx)
+- [Mikan apps and their API](https://github.com/Miroshka000/mikan/blob/main/site/src/content/docs/en/subscriptions/mikan-apps.mdx)
+
+## Subscription profile request
+
+A subscription is fetched from the user's subscription URL with HTTP `GET`. The response format can be selected with the `format` query parameter:
+
+- `format=clash` (also `mihomo` or `yaml`): Clash YAML profile.
+- `format=singbox`: whole sing-box JSON configuration.
+- `format=xray`: Xray JSON configuration array.
+- `format=uri`: protocol links.
+
+The format must match the engine installed by the native companion. Do not assume the browser extension itself can consume or execute these configurations.
+
+Useful response headers include `Subscription-Userinfo`, `Profile-Title`, `Profile-Update-Interval`, `Support-Url`, and `X-Mikan-Conn`. Responses carry `Cache-Control: no-store`; subscription content must not be cached by an intermediary or written to application logs.
+
+## Mikan app API
+
+The API is rooted at the subscription URL:
+
+```text
+<subscription-url>/app/<name>
+```
+
+The documented endpoints include:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/app/state` | Subscription state, traffic, plan, devices, renewal information |
+| GET | `/app/changes` | Long-poll/check whether connection servers changed |
+| POST | `/app/devices/<id>/unbind` | Unbind a device |
+| POST | `/app/report` | Send a problem report |
+| POST | `/app/reach` | Report reachable servers |
+
+The app API requires a valid `X-Mikan-App` header, for example `mikan/1.0.0`, and also uses the documented app/device headers. Without the required header, an unsupported endpoint or an older panel may return `404`.
+
+For the change loop, the app first fetches the subscription and retains `X-Mikan-Conn`, then calls `GET /app/changes?since=<version>&wait=20`. When `changed` is true, it fetches the subscription again. A client must retain the version as a string.
+
+## Implementation constraints
+
+1. Never place a real subscription URL, token, UUID, password, or server key in source control, test fixtures, screenshots, telemetry, or logs.
+2. Do not send subscription URLs or response bodies to the extension's service worker console.
+3. Treat subscription URLs as credentials. Store them only after the user explicitly imports them; provide a clear remove action.
+4. Parse responses defensively. Enforce response-size limits, timeouts, supported content types, and strict URL schemes.
+5. Keep subscription refresh and parsing behind a dedicated adapter. The UI should receive normalized, non-secret metadata only.
+6. Do not implement device unbinding or problem-report submission until the user-facing consent and authorization flows are designed.
+7. Confirm the native engine, supported platforms, and exact core version before selecting a default response format or advertising connect/disconnect functionality.
+
+## Current implementation status
+
+The extension currently stores only local profile metadata (name, type, note, creation time, and selected profile ID). It does not fetch subscriptions, store subscription URLs, parse configuration payloads, call the Mikan app API, or control a tunnel.
