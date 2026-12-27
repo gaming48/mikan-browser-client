@@ -1,27 +1,81 @@
-import { MESSAGE } from "./shared/protocol.js";
+import { MESSAGE, NATIVE_PROTOCOL_VERSION } from "./shared/protocol.js";
+
+const NATIVE_HOST = "com.mikan.browser_client";
 
 chrome.runtime.onInstalled.addListener(async () => {
   const existing = await chrome.storage.local.get(["settings", "profiles", "activeProfileId"]);
   await chrome.storage.local.set({
     settings: existing.settings ?? { nativeHostEnabled: false },
-    profiles: existing.profiles ?? []
+    profiles: existing.profiles ?? [],
+    activeProfileId: existing.activeProfileId ?? null
   });
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+function requestNative(type) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let port;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      try { port?.disconnect(); } catch {}
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const timeout = setTimeout(() => finish(new Error("Local companion timed out.")), 4000);
+    try {
+      port = chrome.runtime.connectNative(NATIVE_HOST);
+      port.onMessage.addListener((response) => {
+        if (response?.version !== NATIVE_PROTOCOL_VERSION || response?.requestId !== requestId) {
+          finish(new Error("Local companion returned an invalid response."));
+          return;
+        }
+        if (response.type === "error") {
+          finish(new Error("Local companion rejected the request."));
+          return;
+        }
+        finish(null, response);
+      });
+      port.onDisconnect.addListener(() => {
+        const reason = chrome.runtime.lastError?.message;
+        finish(new Error(reason ? "Local companion unavailable: " + reason : "Local companion disconnected."));
+      });
+      port.postMessage({ version: NATIVE_PROTOCOL_VERSION, requestId, type });
+    } catch {
+      finish(new Error("Local companion is not installed or could not be started."));
+    }
+  });
+}
+
+const requestIdFor = () => crypto.randomUUID();
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id) return false;
   if (message?.type === MESSAGE.GET_STATE) {
-    Promise.all([
-      chrome.storage.local.get(["settings", "profiles"]),
-      chrome.storage.local.get("connectionState")
-    ]).then(([config, state]) => {
-      sendResponse({
+    chrome.storage.local.get(["settings", "profiles", "activeProfileId", "connectionState"])
+      .then((config) => sendResponse({
         ok: true,
         settings: config.settings ?? { nativeHostEnabled: false },
-        profiles: config.profiles ?? [],
+        profiles: Array.isArray(config.profiles) ? config.profiles : [],
         activeProfileId: config.activeProfileId ?? null,
-        connectionState: state.connectionState ?? { status: "disconnected" }
-      });
-    }).catch((error) => sendResponse({ ok: false, error: error.message }));
+        connectionState: config.connectionState ?? { status: "disconnected" }
+      }))
+      .catch(() => sendResponse({ ok: false, error: "Unable to load extension state." }));
+    return true;
+  }
+  if (message?.type === MESSAGE.NATIVE_PING) {
+    requestNative("PING").then(
+      (result) => sendResponse({ ok: true, hostVersion: result.hostVersion }),
+      (error) => sendResponse({ ok: false, error: error.message })
+    );
+    return true;
+  }
+  if (message?.type === MESSAGE.NATIVE_STATUS) {
+    requestNative("GET_STATUS").then(
+      (result) => sendResponse({ ok: true, status: result.connection, engine: result.engine }),
+      (error) => sendResponse({ ok: false, error: error.message })
+    );
     return true;
   }
   return false;
