@@ -169,6 +169,7 @@ async function runScheduledSync() {
 }
 
 let nativePort = null;
+let nativeDisconnectRequested = false;
 const nativePending = new Map();
 
 function ensureNativePort() {
@@ -205,19 +206,22 @@ function ensureNativePort() {
     nativePending.delete(response.requestId);
     clearTimeout(pending.timeout);
     pending.resolve(response);
-    if ((pending.type === "DISCONNECT" && response.ok === true) ||
-        (pending.type === "CONNECT" && response.ok !== true)) {
+    if (pending.type === "DISCONNECT" && response.ok === true) {
       try { port.disconnect(); } catch {}
     }
   });
   port.onDisconnect.addListener(() => {
     const reason = chrome.runtime.lastError?.message;
     if (nativePort === port) nativePort = null;
-    chrome.storage.local.get("connectionState").then((stored) => {
-      if (stored.connectionState?.status === "engine_running") {
-        return chrome.storage.local.set({ connectionState: { status: "error", code: "native_session_lost" } });
-      }
-    }).catch(() => {});
+    if (nativeDisconnectRequested) {
+      nativeDisconnectRequested = false;
+    } else {
+      chrome.storage.local.get("connectionState").then((stored) => {
+        if (stored.connectionState?.status === "engine_running") {
+          return chrome.storage.local.set({ connectionState: { status: "error", code: "native_session_lost" } });
+        }
+      }).catch(() => {});
+    }
     for (const [requestId, pending] of nativePending) {
       clearTimeout(pending.timeout);
       pending.reject(new Error(reason ? "Local companion unavailable: " + reason : "Local companion disconnected."));
@@ -319,13 +323,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message?.type === MESSAGE.NATIVE_DISCONNECT) {
+    nativeDisconnectRequested = true;
     requestNative("DISCONNECT").then(async (result) => {
       const connectionState = result.ok
         ? { status: "disconnected" }
         : { status: "error", code: result.code || "disconnect_failed" };
       await chrome.storage.local.set({ connectionState });
+      if (result.ok !== true) nativeDisconnectRequested = false;
       sendResponse({ ok: result.ok === true, result: { status: result.status, code: result.code } });
-    }, (error) => sendResponse({ ok: false, error: error.message }));
+    }, (error) => { nativeDisconnectRequested = false; sendResponse({ ok: false, error: error.message }); });
     return true;
   }
   if (message?.type === MESSAGE.NATIVE_STATUS) {
