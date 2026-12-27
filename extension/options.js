@@ -311,7 +311,7 @@ async function validateSubscriptionConfig(profileId, engine, button, statusNode)
       ? engine + " accepted the configuration. No tunnel was started."
       : engine + " rejected the configuration (" + String(result.validation?.code || "validation_failed") + "). No tunnel was started.";
   } catch (error) {
-    statusNode.textContent = error.name === "AbortError" ? "Configuration request timed out." : (error.message || "Configuration validation failed.");
+    statusNode.textContent = error.name === "AbortError" ? t("app.errorTimeout") : (error.message || t("app.errorValidation"));
   } finally {
     button.disabled = false;
   }
@@ -327,9 +327,9 @@ async function startSubscriptionEngine(profileId, engine, button, statusNode) {
     statusNode.textContent = t("app.startingEngine", { engine });
     const result = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_CONNECT", engine, config: configText });
     if (!result?.ok) throw new Error(result?.error || "The engine could not be started (" + String(result?.result?.code || "unknown") + ").");
-    statusNode.textContent = "Local proxy listener is ready. Chrome HTTP/HTTPS/FTP requests are routed through it; other protocols may go direct. Incognito windows may inherit this setting. Remote-server reachability is not verified. OS proxy and routes were not changed.";
+    statusNode.textContent = t("app.proxyReady");
   } catch (error) {
-    statusNode.textContent = error.name === "AbortError" ? "Configuration request timed out." : (error.message || "Engine start failed.");
+    statusNode.textContent = error.name === "AbortError" ? t("app.errorTimeout") : (error.message || t("app.errorStart"));
   } finally {
     button.disabled = false;
   }
@@ -343,7 +343,7 @@ async function stopLocalEngine(button, statusNode) {
     if (!result?.ok) throw new Error(result?.error || "Engine stop was not confirmed.");
     statusNode.textContent = t("app.engineStopped");
   } catch (error) {
-    statusNode.textContent = error.message || "Engine stop failed; process state is not confirmed.";
+    statusNode.textContent = error.message || t("app.errorStop");
   } finally {
     button.disabled = false;
   }
@@ -469,16 +469,16 @@ async function renderSubscriptions() {
     const verify = document.createElement("button");
     verify.type = "button";
     verify.className = "small-button";
-    verify.textContent = "Verify proxy egress";
+    verify.textContent = t("app.verifyButton");
     verify.addEventListener("click", async () => {
       verify.disabled = true;
-      meta.textContent = "Testing TLS and HTTP egress through the local proxy…";
+      meta.textContent = t("app.verifyTesting");
       try {
         const result = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_VERIFY_EGRESS" });
         if (!result?.ok || !result.verified) throw new Error(result?.code || result?.error || "egress_failed");
-        meta.textContent = "Fixed HTTPS destination responded through the local proxy. This does not identify the selected upstream outbound or prove all browser traffic is tunnelled.";
+        meta.textContent = t("app.verifySuccess");
       } catch (error) {
-        meta.textContent = "Proxy egress not verified: " + (error.message || "check failed");
+        meta.textContent = t("app.verifyFailed", { error: error.message || "check failed" });
       } finally {
         verify.disabled = false;
       }
@@ -532,7 +532,7 @@ form.addEventListener("submit", async (event) => {
   }
   const state = await readState();
   if (state.profiles.some(profile => profile.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
-    formMessage.textContent = "A profile with this name already exists.";
+    formMessage.textContent = t("app.profileExists");
     return;
   }
   const profile = { id: crypto.randomUUID(), name, type, note, createdAt: new Date().toISOString() };
@@ -561,7 +561,7 @@ subscriptionForm.addEventListener("submit", async (event) => {
     if (!granted) throw new Error("Permission to access this subscription host was not granted.");
     const state = await readState();
     if (state.profiles.some(profile => profile.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
-      throw new Error("A profile with this name already exists.");
+      throw new Error(t("app.profileExists"));
     }
     const metadata = await fetchSubscription(url);
     const profile = { id: crypto.randomUUID(), name, type: "subscription", note: "", createdAt: new Date().toISOString() };
@@ -571,7 +571,7 @@ subscriptionForm.addEventListener("submit", async (event) => {
       subscriptions: { ...state.subscriptions, [profile.id]: { url: rawUrl, ...metadata } }
     });
     subscriptionForm.reset();
-    subscriptionMessage.textContent = "Subscription imported and parsed (" + metadata.format + ", " + metadata.serverCount + " servers). Connection is not enabled yet.";
+    subscriptionMessage.textContent = t("app.importSuccess", { format: metadata.format, count: metadata.serverCount });
     await renderProfiles();
     await renderSubscriptions();
   } catch (error) {
@@ -593,14 +593,14 @@ document.getElementById("testCompanionButton").addEventListener("click", async (
   const button = document.getElementById("testCompanionButton");
   const status = document.getElementById("companionMessage");
   button.disabled = true;
-  status.textContent = "Checking local companion…";
+  status.textContent = t("app.companionChecking");
   try {
     const result = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_PING" });
     status.textContent = result?.ok
-      ? "Companion reachable (version " + String(result.hostVersion ?? "unknown") + ")."
-      : (result?.error ?? "Companion unavailable.");
+      ? t("app.companionReachable", { version: String(result.hostVersion ?? "unknown") })
+      : (result?.error ?? t("app.companionUnavailable"));
   } catch {
-    status.textContent = "Could not contact the extension service worker.";
+    status.textContent = t("app.serviceWorkerError");
   } finally {
     button.disabled = false;
   }
