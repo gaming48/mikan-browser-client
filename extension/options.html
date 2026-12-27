@@ -9,11 +9,23 @@
 <body>
   <main class="options">
     <header class="brand"><span class="brand-mark">m</span><span>mikan</span></header>
-    <p class="eyebrow" style="margin-top:32px">YOUR CLIENT</p>
-    <h1>Profiles & settings</h1>
+    <p class="eyebrow" style="margin-top:32px" data-i18n="app.yourClient">YOUR CLIENT</p>
+    <h1 data-i18n="app.profiles">Profiles & settings</h1>
     <section class="settings-card">
       <div class="section-heading">
-        <div><strong>Connection profiles</strong><p class="muted">Manage local profiles and choose which one is active.</p></div>
+        <div><strong data-i18n="app.language">Language</strong><p class="muted" data-i18n="app.languageHelp">Automatically follows your browser or operating-system language unless you choose a language here.</p></div>
+      </div>
+      <label for="languagePreference" data-i18n="app.language">Language</label>
+      <select id="languagePreference">
+        <option value="system" data-i18n="app.languageSystem">System default</option>
+        <option value="en">English</option>
+        <option value="ru">Русский</option>
+        <option value="nl">Nederlands</option>
+      </select>
+    </section>
+    <section class="settings-card">
+      <div class="section-heading">
+        <div><strong data-i18n="app.connectionProfiles">Connection profiles</strong><p class="muted">Manage local profiles and choose which one is active.</p></div>
         <span id="profileCount" class="count-pill">0</span>
       </div>
       <div id="profileList" class="profile-list" aria-live="polite"></div>
@@ -32,7 +44,7 @@
     </section>
     <section class="settings-card">
       <div class="section-heading">
-        <div><strong>Mikan subscription</strong><p class="muted">Import an HTTPS subscription URL and read the metadata provided by your panel.</p></div>
+        <div><strong data-i18n="app.subscription">Mikan subscription</strong><p class="muted"><span data-i18n="app.importDescription">Import an HTTPS subscription URL and read the metadata provided by your panel.</span></p></div>
       </div>
       <form id="subscriptionForm" class="profile-form">
         <label for="subscriptionName">Display name</label>
@@ -52,7 +64,7 @@
       </div>
     </section>
     <section class="settings-card">
-      <strong>Local companion connection</strong>
+      <strong data-i18n="app.companion">Local companion connection</strong>
       <p class="muted">Test whether the separately installed Native Messaging host can be reached. This does not start a VPN connection.</p>
       <button id="testCompanionButton" class="secondary" type="button">Test local companion</button>
       <p id="companionMessage" role="status" class="form-message"></p>
