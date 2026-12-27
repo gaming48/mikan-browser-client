@@ -27,13 +27,13 @@ class NativeHostTests(unittest.TestCase):
 
     def test_status_is_explicitly_unsupported_without_engine(self):
         result = host.handle_message({"version": 1, "requestId": "test-2", "type": "GET_STATUS"})
-        self.assertEqual(result["connection"]["status"], "unsupported")
+        self.assertEqual(result["connection"]["status"], "stopped")
         self.assertEqual([item["name"] for item in result["engines"]], ["sing-box", "mihomo"])
         self.assertTrue(all(item["versionVerified"] is False for item in result["engines"]))
 
     def test_unknown_command_rejected(self):
         result = host.handle_message({"version": 1, "requestId": "test-3", "type": "CONNECT"})
-        self.assertEqual(result["error"], "unsupported_command")
+        self.assertEqual(result["error"], "invalid_request")
 
     def test_extra_fields_rejected(self):
         result = host.handle_message({"version": 1, "requestId": "test-extra", "type": "PING", "secret": "ignored"})
@@ -67,6 +67,46 @@ class NativeHostTests(unittest.TestCase):
         source = BytesIO(struct.pack("<I", host.MAX_MESSAGE_BYTES + 1))
         with self.assertRaises(ValueError):
             host.read_message(source)
+
+    def test_tun_configuration_is_rejected_before_launch(self):
+        message = {"version": 1, "requestId": "tun-1", "type": "CONNECT", "engine": "sing-box",
+                   "config": '{"inbounds":[{"type":"tun"}]}'}
+        with patch.object(host.shutil, "which", return_value="/usr/bin/sing-box"):
+            result = host.handle_message(message)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["code"], "tun_mode_not_supported")
+
+    def test_connect_validates_then_starts_managed_process(self):
+        class FakeManager:
+            def start(self, adapter, executable, config):
+                self.started = (adapter.name, executable, config)
+                from engines.process_manager import ProcessState
+                return ProcessState("running", engine=adapter.name, pid=1234)
+            def status(self):
+                from engines.process_manager import ProcessState
+                return ProcessState("stopped")
+            def stop(self):
+                from engines.process_manager import ProcessState
+                return ProcessState("stopped")
+        manager = FakeManager()
+        message = {"version": 1, "requestId": "connect-1", "type": "CONNECT", "engine": "sing-box",
+                   "config": '{"inbounds":[{"type":"socks","tag":"local"}],"outbounds":[{"type":"direct"}]}'}
+        adapter = host.ENGINE_BY_NAME["sing-box"]
+        with patch.object(host.shutil, "which", return_value="/usr/bin/sing-box"), \\
+             patch.object(adapter, "validate", return_value=type("V", (), {"ok": True, "code": "valid"})()):
+            result = host.handle_message(message, manager)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["type"], "CONNECT_RESULT")
+        self.assertEqual(manager.started[0], "sing-box")
+
+    def test_disconnect_is_idempotent(self):
+        class FakeManager:
+            def stop(self):
+                from engines.process_manager import ProcessState
+                return ProcessState("stopped")
+        result = host.handle_message({"version": 1, "requestId": "stop-1", "type": "DISCONNECT"}, FakeManager())
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["status"], "stopped")
 
 
 if __name__ == "__main__":
