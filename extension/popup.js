@@ -46,7 +46,14 @@ async function loadState() {
     }
     $("companionState").textContent = "Reachable";
     renderEngines(native.engines);
-    $("notice").textContent = native.status?.message ?? "Local companion is reachable, but tunnel control is not implemented yet.";
+    if (native.status?.status === "engine_running") {
+      $("statusText").textContent = "Engine process running · not connected";
+      $("statusDot").classList.remove("connected");
+    } else if (native.status?.status === "stopped") {
+      $("statusText").textContent = "Disconnected";
+      $("statusDot").classList.remove("connected");
+    }
+    $("notice").textContent = native.status?.message ?? "Local companion status is unavailable.";
   } catch {
     $("companionState").textContent = "Unavailable";
     $("notice").textContent = "Could not query the local companion. Tunnel state is not verified.";
