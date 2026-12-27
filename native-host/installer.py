@@ -27,6 +27,20 @@ def chrome_manifest_dir(platform=None, env=None, home=None):
     raise RuntimeError("Unsupported operating system: " + platform)
 
 
+def host_install_dir(platform=None, env=None, home=None):
+    platform = platform or sys.platform
+    env = os.environ if env is None else env
+    home = Path(home or Path.home())
+    if platform == "win32":
+        root = Path(env.get("LOCALAPPDATA") or home / "AppData" / "Local")
+        return root / "Mikan" / "bin"
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "Mikan" / "bin"
+    if platform.startswith("linux"):
+        return Path(env.get("XDG_DATA_HOME") or home / ".local" / "share") / "mikan" / "bin"
+    raise RuntimeError("Unsupported operating system: " + platform)
+
+
 def make_manifest(host_path, extension_id):
     if not EXTENSION_ID_RE.fullmatch(extension_id):
         raise ValueError("Extension ID must be the 32-character Chrome ID (letters a-p).")
@@ -65,10 +79,20 @@ def unregister_windows(manifest_path):
 
 def install(host_path, extension_id, platform=None, env=None, home=None):
     platform = platform or sys.platform
+    source = Path(host_path).expanduser().resolve(strict=True)
+    make_manifest(source, extension_id)  # Validate the supplied executable before copying it.
+    binary_dir = host_install_dir(platform, env, home)
+    binary_dir.mkdir(parents=True, exist_ok=True)
+    binary_name = "mikan-native-host.exe" if platform == "win32" else "mikan-native-host"
+    installed_host = binary_dir / binary_name
+    if source != installed_host.resolve():
+        shutil.copy2(source, installed_host)
+    if platform != "win32":
+        installed_host.chmod(0o700)
     manifest_dir = chrome_manifest_dir(platform, env, home)
     manifest_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = manifest_dir / (HOST_NAME + ".json")
-    manifest = make_manifest(host_path, extension_id)
+    manifest = make_manifest(installed_host, extension_id)
     temporary = manifest_path.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     os.replace(temporary, manifest_path)
@@ -86,6 +110,11 @@ def uninstall(platform=None, env=None, home=None):
         unregister_windows(manifest_path)
     try:
         manifest_path.unlink()
+    except FileNotFoundError:
+        pass
+    binary_name = "mikan-native-host.exe" if platform == "win32" else "mikan-native-host"
+    try:
+        (host_install_dir(platform, env, home) / binary_name).unlink()
     except FileNotFoundError:
         pass
     return manifest_path
