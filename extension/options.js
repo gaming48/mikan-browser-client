@@ -462,6 +462,24 @@ async function renderSubscriptions() {
       start.addEventListener("click", () => startSubscriptionEngine(profile.id, engine, start, meta));
       actions.append(start);
     }
+    const verify = document.createElement("button");
+    verify.type = "button";
+    verify.className = "small-button";
+    verify.textContent = "Verify remote route";
+    verify.addEventListener("click", async () => {
+      verify.disabled = true;
+      meta.textContent = "Testing TLS and HTTP egress through the local proxy…";
+      try {
+        const result = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_VERIFY_EGRESS" });
+        if (!result?.ok || !result.verified) throw new Error(result?.code || result?.error || "egress_failed");
+        meta.textContent = "Remote egress verified through the local proxy. This does not prove all browser traffic is tunnelled.";
+      } catch (error) {
+        meta.textContent = "Remote egress not verified: " + (error.message || "check failed");
+      } finally {
+        verify.disabled = false;
+      }
+    });
+    actions.append(verify);
     const stop = document.createElement("button");
     stop.type = "button";
     stop.className = "small-button danger";
