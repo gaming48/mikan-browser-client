@@ -45,9 +45,9 @@ jobs:
           cp shared/native-protocol.json package/
           cd package
           if [ "${{ runner.os }}" = "Windows" ]; then
-            python -c "import shutil; shutil.make_archive('../mikan-native-companion-${{ matrix.artifact }}', 'zip', 'package')"
+            python -c "import shutil; shutil.make_archive('../mikan-native-companion-${{ matrix.artifact }}', 'zip', '.')"
           else
-            python -c "import shutil; shutil.make_archive('../mikan-native-companion-${{ matrix.artifact }}', 'gztar', 'package')"
+            python -c "import shutil; shutil.make_archive('../mikan-native-companion-${{ matrix.artifact }}', 'gztar', '.')"
           fi
       - name: Upload package
         uses: actions/upload-artifact@v4
