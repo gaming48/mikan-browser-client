@@ -3,7 +3,7 @@
 ## Components
 
 1. **Chrome extension (Manifest V3):** popup and options UI, local preferences, profile metadata, and status presentation.
-2. **Native companion:** per-user installed process reached through Chrome Native Messaging. It performs engine discovery, transient config validation, and session-scoped foreground process start/stop. TUN, OS proxy changes, route/DNS changes, and traffic-readiness claims remain out of scope.
+2. **Native companion:** per-user installed process reached through Chrome Native Messaging. It performs engine discovery, transient config validation, and session-scoped foreground process start/stop. TUN, OS proxy changes, route/DNS changes, and end-to-end traffic-readiness claims remain out of scope. Chrome browser proxy routing is applied only after a local loopback proxy protocol probe succeeds.
 3. **Mikan panel/API:** subscription and account metadata through the documented read-only subscription and app API flows.
 
 ## Local profile model
