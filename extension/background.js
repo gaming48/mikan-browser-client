@@ -221,16 +221,20 @@ async function applyBrowserProxy(endpoint) {
 
 async function clearBrowserProxy() {
   const saved = await chrome.storage.local.get(["proxyRoutingActive", "proxyEndpoint", "proxyRestoreState"]);
-  if (!saved.proxyRoutingActive || !saved.proxyRestoreState) return;
+  if (!saved.proxyRoutingActive) return;
   const current = await chrome.proxy.settings.get({ incognito: false });
   // Never clear a setting that Chrome policy or another extension has taken over.
-  if (shouldRestoreProxy(current, saved.proxyRestoreState)) {
+  if (saved.proxyRestoreState && shouldRestoreProxy(current, saved.proxyRestoreState)) {
     const operation = getProxyRestoreOperation(saved.proxyRestoreState);
     if (operation.type === "set") {
       await chrome.proxy.settings.set({ scope: "regular", value: operation.value });
     } else {
       await chrome.proxy.settings.clear({ scope: "regular" });
     }
+  } else if (!saved.proxyRestoreState && current.levelOfControl === "controlled_by_this_extension" &&
+             sameProxyValue(current.value, saved.proxyEndpoint)) {
+    // Upgrade cleanup for versions that did not persist a rollback snapshot.
+    await chrome.proxy.settings.clear({ scope: "regular" });
   }
   await chrome.storage.local.set({ proxyRoutingActive: false, proxyEndpoint: null, proxyRestoreState: null });
 }
