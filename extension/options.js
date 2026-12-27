@@ -254,71 +254,92 @@ async function syncMikanSubscription(profileId, button, statusNode) {
   }
 }
 
+async function fetchEngineConfig(saved, engine) {
+  if (!saved?.url) throw new Error("Saved subscription URL is missing.");
+  const subscriptionUrl = validateSubscriptionUrl(saved.url);
+  const originPattern = "https://" + subscriptionUrl.hostname + "/*";
+  const granted = await chrome.permissions.contains({ origins: [originPattern] });
+  if (!granted) throw new Error("Subscription host permission is missing. Re-import the subscription to grant access.");
+
+  const configUrl = new URL(subscriptionUrl.href);
+  configUrl.searchParams.set("format", engine === "sing-box" ? "singbox" : "mihomo");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  let configText;
+  try {
+    const response = await fetch(configUrl.href, {
+      method: "GET", cache: "no-store", credentials: "omit", redirect: "error",
+      referrerPolicy: "no-referrer", signal: controller.signal,
+      headers: {
+        "Accept": engine === "sing-box" ? "application/json" : "application/yaml, text/yaml, text/plain",
+        "X-Mikan-App": "mikan/0.1.0", "X-Mikan-Features": "conn"
+      }
+    });
+    if (!response.ok) throw new Error("Mikan returned HTTP " + response.status + " for the " + engine + " format.");
+    const contentType = (response.headers.get("content-type") || "").toLowerCase();
+    if (contentType.includes("text/html")) throw new Error("Mikan returned HTML instead of an engine configuration.");
+    if (engine === "mihomo" && !contentType.includes("yaml")) throw new Error("Mikan did not return a YAML Clash profile for the mihomo format request.");
+    configText = await readLimitedBody(response, 2 * 1024 * 1024);
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (!configText.trim()) throw new Error("Mikan returned an empty engine configuration.");
+  if (engine === "sing-box") {
+    let parsed;
+    try { parsed = JSON.parse(configText); } catch { throw new Error("The sing-box response is not valid JSON."); }
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.outbounds)) {
+      throw new Error("The JSON response does not look like a complete sing-box configuration.");
+    }
+  }
+  return configText;
+}
+
 async function validateSubscriptionConfig(profileId, engine, button, statusNode) {
   button.disabled = true;
   statusNode.textContent = "Fetching " + engine + " configuration for temporary validation…";
   try {
     const state = await readState();
-    const saved = state.subscriptions[profileId];
-    if (!saved?.url) throw new Error("Saved subscription URL is missing.");
-    const subscriptionUrl = validateSubscriptionUrl(saved.url);
-    const originPattern = "https://" + subscriptionUrl.hostname + "/*";
-    const granted = await chrome.permissions.contains({ origins: [originPattern] });
-    if (!granted) throw new Error("Subscription host permission is missing. Re-import the subscription to grant access.");
-
-    const configUrl = new URL(subscriptionUrl.href);
-    configUrl.searchParams.set("format", engine === "sing-box" ? "singbox" : "mihomo");
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
-    let configText;
-    let configContentType = "";
-    try {
-      const response = await fetch(configUrl.href, {
-        method: "GET",
-        cache: "no-store",
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        signal: controller.signal,
-        headers: {
-          "Accept": engine === "sing-box" ? "application/json" : "application/yaml, text/yaml, text/plain",
-          "X-Mikan-App": "mikan/0.1.0",
-          "X-Mikan-Features": "conn"
-        }
-      });
-      if (!response.ok) throw new Error("Mikan returned HTTP " + response.status + " for the " + engine + " format.");
-      configContentType = (response.headers.get("content-type") || "").toLowerCase();
-      if (configContentType.includes("text/html")) throw new Error("Mikan returned HTML instead of an engine configuration.");
-      if (engine === "mihomo" && !configContentType.includes("yaml")) {
-        throw new Error("Mikan did not return a YAML Clash profile for the mihomo format request.");
-      }
-      configText = await readLimitedBody(response, 2 * 1024 * 1024);
-    } finally {
-      clearTimeout(timeout);
-    }
-    if (!configText.trim()) throw new Error("Mikan returned an empty engine configuration.");
-    if (engine === "sing-box") {
-      let parsed;
-      try { parsed = JSON.parse(configText); } catch { throw new Error("The sing-box response is not valid JSON."); }
-      if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.outbounds)) {
-        throw new Error("The JSON response does not look like a complete sing-box configuration.");
-      }
-    }
+    const configText = await fetchEngineConfig(state.subscriptions[profileId], engine);
     statusNode.textContent = "Configuration fetched. Asking the local " + engine + " binary to validate it…";
-    const result = await chrome.runtime.sendMessage({
-      type: "MIKAN_NATIVE_VALIDATE_CONFIG",
-      engine,
-      config: configText
-    });
+    const result = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_VALIDATE_CONFIG", engine, config: configText });
     if (!result?.ok) throw new Error(result?.error || "The local companion could not validate this configuration.");
-    const validation = result.validation;
-    statusNode.textContent = validation?.ok
+    statusNode.textContent = result.validation?.ok
       ? engine + " accepted the configuration. No tunnel was started."
-      : engine + " rejected the configuration (" + String(validation?.code || "validation_failed") + "). No tunnel was started.";
+      : engine + " rejected the configuration (" + String(result.validation?.code || "validation_failed") + "). No tunnel was started.";
   } catch (error) {
-    statusNode.textContent = error.name === "AbortError"
-      ? "Configuration request timed out."
-      : (error.message || "Configuration validation failed.");
+    statusNode.textContent = error.name === "AbortError" ? "Configuration request timed out." : (error.message || "Configuration validation failed.");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function startSubscriptionEngine(profileId, engine, button, statusNode) {
+  button.disabled = true;
+  statusNode.textContent = "Fetching " + engine + " configuration…";
+  try {
+    const state = await readState();
+    if (state.activeProfileId !== profileId) throw new Error("Select this subscription as the active profile before starting its engine.");
+    const configText = await fetchEngineConfig(state.subscriptions[profileId], engine);
+    statusNode.textContent = "Validating and starting " + engine + " locally…";
+    const result = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_CONNECT", engine, config: configText });
+    if (!result?.ok) throw new Error(result?.error || "The engine could not be started (" + String(result?.result?.code || "unknown") + ").");
+    statusNode.textContent = engine + " process is running. Network readiness and traffic routing are NOT verified; no system proxy or routes were changed.";
+  } catch (error) {
+    statusNode.textContent = error.name === "AbortError" ? "Configuration request timed out." : (error.message || "Engine start failed.");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function stopLocalEngine(button, statusNode) {
+  button.disabled = true;
+  statusNode.textContent = "Stopping local engine…";
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_DISCONNECT" });
+    if (!result?.ok) throw new Error(result?.error || "Engine stop was not confirmed.");
+    statusNode.textContent = "Engine stopped.";
+  } catch (error) {
+    statusNode.textContent = error.message || "Engine stop failed; process state is not confirmed.";
   } finally {
     button.disabled = false;
   }
@@ -434,7 +455,19 @@ async function renderSubscriptions() {
       validate.textContent = "Validate " + engine;
       validate.addEventListener("click", () => validateSubscriptionConfig(profile.id, engine, validate, meta));
       actions.append(validate);
+      const start = document.createElement("button");
+      start.type = "button";
+      start.className = "small-button";
+      start.textContent = "Start " + engine;
+      start.addEventListener("click", () => startSubscriptionEngine(profile.id, engine, start, meta));
+      actions.append(start);
     }
+    const stop = document.createElement("button");
+    stop.type = "button";
+    stop.className = "small-button danger";
+    stop.textContent = "Stop engine";
+    stop.addEventListener("click", () => stopLocalEngine(stop, meta));
+    actions.append(stop);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "small-button danger";
