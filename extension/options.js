@@ -241,6 +241,19 @@ async function renderSubscriptions() {
     const configText = subscription.format ? " · " + subscription.format + " · " + (subscription.serverCount ?? 0) + " servers" : "";
     meta.textContent = "Last checked: " + fetched + configText + usageText;
     details.append(title, meta);
+    if (Array.isArray(subscription.servers) && subscription.servers.length) {
+      const serverDetails = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "View servers (" + subscription.servers.length + ")";
+      const serverList = document.createElement("ul");
+      for (const server of subscription.servers) {
+        const item = document.createElement("li");
+        item.textContent = server.name + " — " + server.type + " · " + server.server + ":" + server.port;
+        serverList.append(item);
+      }
+      serverDetails.append(summary, serverList);
+      details.append(serverDetails);
+    }
     const actions = document.createElement("div");
     actions.className = "profile-actions";
     const refresh = document.createElement("button");
