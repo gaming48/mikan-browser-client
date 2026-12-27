@@ -9,8 +9,9 @@ This repository now contains a minimal Python Native Messaging host at `host.py`
 - `VALIDATE_CONFIG` → transient validation using an installed sing-box or mihomo executable.
 - `CONNECT` → validates and starts one foreground engine process in the current Native Messaging session.
 - `DISCONNECT` → stops the managed process and confirms the stop result.
+- Before `CONNECT` succeeds, the host requires an explicit loopback proxy inbound and probes its SOCKS5/HTTP listener. TUN and ambiguous/LAN-bound configurations are rejected.
 
-It does **not** fetch subscriptions itself, persist raw engine configurations, elevate privileges, install a system proxy, or change system routes. TUN-mode configurations are rejected. The process-running state is not a verified network connection; traffic readiness and routing are not yet implemented. Unknown commands are rejected.
+It does **not** fetch subscriptions itself, persist raw engine configurations, elevate privileges, install a system proxy, or change system routes. TUN-mode configurations are rejected. A `proxy_ready` result confirms only a local proxy listener response. The extension then routes Chrome browser traffic to that listener; remote-server reachability and end-to-end traffic are not yet verified. Unknown commands are rejected.
 
 ## Protocol framing
 
