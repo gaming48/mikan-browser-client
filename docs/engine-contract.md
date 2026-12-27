@@ -139,3 +139,10 @@ The extension now has an explicit per-subscription validation action for each en
 The response is read with a 2 MiB bound and a 15-second timeout. The raw configuration exists only in the options page's memory and in the transient extension-to-companion Native Messaging request. It is not written to extension storage, included in UI text, or returned by the companion. The companion validates with the installed engine's fixed check command and returns only a status code.
 
 This request is read-only at the panel level and does not send an `X-Hwid`, bind a device, start a process other than the validator, stage a persistent config, or establish a tunnel. A successful result means only that the installed engine's current check command accepted that configuration; engine version compatibility is not yet pinned or verified. An administrator response rule may override the requested format; the client rejects an unexpected format rather than silently treating it as the requested one.
+
+
+## Browser proxy readiness gate
+
+For browser-only routing, the companion must find an explicit loopback proxy inbound before starting the process. sing-box accepts mixed/socks/http inbounds bound to 127.0.0.1; mihomo accepts explicit loopback-only allow-lan:false configurations with mixed-port, socks-port, or port. Authenticated, TLS-wrapped, ambiguous, and LAN-bound inbounds are rejected by the initial adapter.
+
+After process start, the companion performs a local SOCKS5 method negotiation or HTTP parser probe. Only then does the extension apply Chrome's regular-profile fixed proxy setting. This verifies the local listener and browser setting, not remote egress. OS proxy settings, DNS, routes, and TUN remain untouched.
