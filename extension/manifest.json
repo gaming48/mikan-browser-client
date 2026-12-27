@@ -15,7 +15,8 @@
   "permissions": [
     "storage",
     "nativeMessaging",
-    "alarms"
+    "alarms",
+    "proxy"
   ],
   "optional_host_permissions": [
     "https://*/*"
