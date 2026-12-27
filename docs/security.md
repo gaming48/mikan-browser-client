@@ -13,7 +13,8 @@
 - Native Messaging host requests must use a versioned, strict allowlist; reject unknown commands and oversized frames.
 - Reserve host standard output exclusively for protocol frames. Never log subscription payloads, tokens, private keys, or full URLs.
 - The host manifest must restrict `allowed_origins` to the published extension ID; never use wildcard origins.
-- The host supports only fixed engine allowlists and fixed non-shell start/validation arguments. It rejects TUN configurations in this milestone, does not elevate privileges, and does not change system routes or proxy settings.
+- The host supports only fixed engine allowlists and fixed non-shell start/validation arguments. It rejects TUN configurations and only accepts explicit loopback proxy inbounds. It does not elevate privileges or change system routes, DNS, or OS proxy settings.
+- Chrome proxy routing is applied only after the local SOCKS5/HTTP listener responds. The extension checks `levelOfControl`, records ownership, and clears its own regular-scope override on stop/session loss/startup. Browser policy or another extension can prevent application.
 - The extension keeps a Native Messaging port open only for a managed engine session. Normal port closure reaches EOF and invokes host cleanup. Forced host crashes, OS shutdown, and cross-platform process-tree termination still require further hardening before production.
 
 - Mikan app API synchronization is read-only. Do not send device identifiers, unbind requests, problem reports, or reachability reports without an explicit user-facing consent flow.
