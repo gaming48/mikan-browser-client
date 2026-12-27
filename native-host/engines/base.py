@@ -40,7 +40,10 @@ class EngineAdapter:
     def validate(self, executable: str, config_text: str, timeout: int = 10) -> ValidationResult:
         if not isinstance(config_text, str) or not config_text.strip():
             return ValidationResult(False, "empty_config")
-        encoded = config_text.encode("utf-8")
+        try:
+            encoded = config_text.encode("utf-8")
+        except UnicodeEncodeError:
+            return ValidationResult(False, "invalid_config_encoding")
         if len(encoded) > 2 * 1024 * 1024:
             return ValidationResult(False, "config_too_large")
         file_descriptor = None
