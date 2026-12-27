@@ -34,12 +34,12 @@ class ProxyProbeTests(unittest.TestCase):
         self.assertIsNone(extract_proxy_endpoint("mihomo", "allow-lan: false\nbind-address: 127.0.0.1\nmixed-port: 7890\nauthentication:\n  - user:pass\n"))
 
     def test_mihomo_rejects_duplicate_security_keys(self):
-        config = "allow-lan: false\\nallow-lan: true\\nbind-address: 127.0.0.1\\nmixed-port: 7890\\n"
+        config = "allow-lan: false\nallow-lan: true\nbind-address: 127.0.0.1\nmixed-port: 7890\n"
         self.assertIsNone(extract_proxy_endpoint("mihomo", config))
 
     def test_mihomo_requires_boolean_false_and_integer_port(self):
-        self.assertIsNone(extract_proxy_endpoint("mihomo", "allow-lan: \"false\"\\nbind-address: 127.0.0.1\\nmixed-port: 7890\\n"))
-        self.assertIsNone(extract_proxy_endpoint("mihomo", "allow-lan: false\\nbind-address: 127.0.0.1\\nmixed-port: 7890.5\\n"))
+        self.assertIsNone(extract_proxy_endpoint("mihomo", "allow-lan: \"false\"\nbind-address: 127.0.0.1\nmixed-port: 7890\n"))
+        self.assertIsNone(extract_proxy_endpoint("mihomo", "allow-lan: false\nbind-address: 127.0.0.1\nmixed-port: 7890.5\n"))
 
     def test_socks5_probe_handshake(self):
         listener = socket.socket()
