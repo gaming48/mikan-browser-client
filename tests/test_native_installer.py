@@ -2,8 +2,10 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import sys
 
-from native_host_installer import chrome_manifest_dir, make_manifest, install, uninstall
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native-host"))
+from installer import chrome_manifest_dir, make_manifest, install, uninstall
 
 
 class NativeInstallerTests(unittest.TestCase):
