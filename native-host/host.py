@@ -8,6 +8,7 @@ import sys
 
 from engines.registry import ADAPTERS, detect_engines
 from engines.process_manager import EngineProcessManager
+from engines.proxy_probe import extract_proxy_endpoint, wait_for_proxy
 
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 3 * 1024 * 1024
@@ -73,7 +74,8 @@ def _status_response(request_id, manager):
         "hostVersion": HOST_VERSION,
         "engine": {"available": available is not None, "name": available.name if available else None, "versionVerified": False},
         "engines": [{"name": item.name, "available": item.available, "versionVerified": False} for item in detected],
-        "connection": connection
+        "connection": connection,
+        "proxyEndpoint": getattr(manager, "proxy_endpoint", None)
     }
 
 
@@ -124,11 +126,20 @@ def handle_message(message, manager=None):
         return {**_base_response(request_id, "VALIDATION"), "ok": result.ok, "code": result.code}
     if _is_tun_config(engine_name, config_text):
         return {**_base_response(request_id, "CONNECT_RESULT"), "ok": False, "code": "tun_mode_not_supported"}
+    endpoint = extract_proxy_endpoint(engine_name, config_text)
+    if endpoint is None:
+        return {**_base_response(request_id, "CONNECT_RESULT"), "ok": False, "code": "proxy_inbound_unsupported"}
     validation = adapter.validate(detection.executable, config_text)
     if not validation.ok:
         return {**_base_response(request_id, "CONNECT_RESULT"), "ok": False, "code": validation.code}
     state = manager.start(adapter, detection.executable, config_text)
-    return {**_base_response(request_id, "CONNECT_RESULT"), "ok": state.status == "running", "status": state.status, "engine": state.engine, "code": state.code, "pid": state.pid}
+    if state.status != "running":
+        return {**_base_response(request_id, "CONNECT_RESULT"), "ok": False, "status": state.status, "engine": state.engine, "code": state.code}
+    if not wait_for_proxy(endpoint):
+        manager.stop()
+        return {**_base_response(request_id, "CONNECT_RESULT"), "ok": False, "status": "stopped", "engine": engine_name, "code": "proxy_not_ready"}
+    manager.proxy_endpoint = endpoint.as_dict()
+    return {**_base_response(request_id, "CONNECT_RESULT"), "ok": True, "status": "proxy_ready", "engine": engine_name, "pid": state.pid, "proxyEndpoint": endpoint.as_dict()}
 
 
 def main():
