@@ -14,3 +14,6 @@
 - Reserve host standard output exclusively for protocol frames. Never log subscription payloads, tokens, private keys, or full URLs.
 - The host manifest must restrict `allowed_origins` to the published extension ID; never use wildcard origins.
 - The current host supports only health checks and an explicit unsupported status. Do not add process execution or network configuration commands without a reviewed threat model and explicit user consent.
+
+- Mikan app API synchronization is read-only. Do not send device identifiers, unbind requests, problem reports, or reachability reports without an explicit user-facing consent flow.
+- Persist only allowlisted account status, plan name, traffic counters, expiry, and device count/limit. Do not retain device IDs, renewal URLs, balances, or arbitrary API response fields.
