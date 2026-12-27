@@ -1,12 +1,14 @@
-import { applyTranslations } from "./shared/i18n.js";
+import { applyTranslations, getLanguage, translate } from "./shared/i18n.js";
 const $ = (id) => document.getElementById(id);
+let language = "en";
+const t = (key, vars) => translate(key, language, vars);
 
 function renderEngines(engines = []) {
   const list = $("engineList");
   list.replaceChildren();
   if (!engines.length) {
     const item = document.createElement("li");
-    item.textContent = "No engine information available.";
+    item.textContent = t("popup.noEngineInfo");
     list.append(item);
     return;
   }
@@ -16,7 +18,7 @@ function renderEngines(engines = []) {
     name.textContent = engine.name;
     const state = document.createElement("span");
     state.className = engine.available ? "engine-found" : "engine-missing";
-    state.textContent = engine.available ? "Detected · version not verified" : "Not found";
+    state.textContent = engine.available ? t("popup.detected") : t("popup.notFound");
     item.append(name, state);
     list.append(item);
   }
@@ -24,58 +26,62 @@ function renderEngines(engines = []) {
 
 async function loadState() {
   const response = await chrome.runtime.sendMessage({ type: "MIKAN_GET_STATE" });
-  if (!response?.ok) throw new Error(response?.error ?? "Unable to load extension state");
+  if (!response?.ok) throw new Error(response?.error ?? t("popup.statusUnavailable"));
   const state = response.connectionState;
   const activeProfile = response.profiles.find(profile => profile.id === response.activeProfileId);
-  const labels = { connected: "Connected", connecting: "Connecting", disconnected: "Disconnected", error: "Connection error", unsupported: "Tunnel control unavailable", engine_running: "Engine process running · browser proxy not active", browser_proxy_active: "Chrome HTTP(S) proxy active · upstream unverified", proxy_error: "Chrome proxy error · direct fallback possible" };
-  $("statusText").textContent = labels[state.status] ?? "Status unavailable";
+  const labels = {
+    connected: t("popup.connected"), connecting: t("popup.connecting"),
+    disconnected: t("popup.disconnected"), error: t("popup.connectionError"),
+    unsupported: t("popup.unsupported"), engine_running: t("popup.engineRunning"),
+    browser_proxy_active: t("popup.proxyActive"), proxy_error: t("popup.proxyError")
+  };
+  $("statusText").textContent = labels[state.status] ?? t("popup.statusUnavailable");
   $("statusDot").classList.toggle("connected", state.status === "connected");
   $("statusDot").classList.toggle("proxy-active", state.status === "browser_proxy_active");
   $("statusDot").classList.toggle("proxy-error", state.status === "proxy_error");
-  $("profileName").textContent = activeProfile?.name ?? "No active profile selected";
+  $("profileName").textContent = activeProfile?.name ?? t("popup.noProfileSelected");
   $("trafficUsed").textContent = state.trafficUsed ?? "—";
-  $("subscriptionState").textContent = state.subscriptionState ?? "Not linked";
-
+  $("subscriptionState").textContent = state.subscriptionState ?? t("popup.noProfile");
   try {
     const native = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_STATUS" });
     if (!native?.ok) {
-      $("companionState").textContent = "Unavailable";
-      $("statusText").textContent = "Companion unavailable · proxy state unverified";
+      $("companionState").textContent = t("popup.companionUnavailable");
+      $("statusText").textContent = t("popup.companionUnavailable");
       $("statusDot").classList.remove("connected");
       $("engineList").replaceChildren();
       const item = document.createElement("li");
-      item.textContent = "Install and register the local companion to detect engines.";
+      item.textContent = t("popup.installCompanion");
       $("engineList").append(item);
-      $("notice").textContent = native?.error ?? "Local companion could not be reached. No tunnel is active.";
+      $("notice").textContent = native?.error ?? t("popup.companionUnreachable");
       return;
     }
     $("companionState").textContent = "Reachable";
     renderEngines(native.engines);
     if (state.status === "proxy_error") {
-      $("statusText").textContent = "Chrome proxy error · direct fallback possible";
+      $("statusText").textContent = t("popup.proxyError");
       $("statusDot").classList.remove("connected", "proxy-active");
       $("statusDot").classList.add("proxy-error");
     } else if (native.status?.status === "engine_running" && native.proxyActive === true) {
-      $("statusText").textContent = "Chrome HTTP(S) proxy active · upstream unverified";
+      $("statusText").textContent = t("popup.proxyActive");
       $("statusDot").classList.remove("connected");
       $("statusDot").classList.add("proxy-active");
     } else if (native.status?.status === "engine_running") {
-      $("statusText").textContent = "Engine process running · browser proxy not active";
+      $("statusText").textContent = t("popup.engineRunning");
       $("statusDot").classList.remove("connected", "proxy-active");
     } else if (native.status?.status === "stopped") {
-      $("statusText").textContent = "Disconnected";
+      $("statusText").textContent = t("popup.disconnected");
       $("statusDot").classList.remove("connected", "proxy-active");
     }
-    $("notice").textContent = native.status?.message ?? "Local companion status is unavailable.";
+    $("notice").textContent = native.status?.message ?? t("popup.statusUnavailable");
   } catch {
-    $("companionState").textContent = "Unavailable";
-    $("notice").textContent = "Could not query the local companion. Tunnel state is not verified.";
+    $("companionState").textContent = t("popup.companionUnavailable");
+    $("notice").textContent = t("popup.companionQueryFailed");
   }
 }
 
-await applyTranslations();
-loadState().catch((error) => {
-  $("statusText").textContent = "Status unavailable";
+language = await applyTranslations();
+await loadState().catch((error) => {
+  $("statusText").textContent = t("popup.statusUnavailable");
   $("notice").textContent = error.message;
 });
 $("connectButton").addEventListener("click", () => chrome.runtime.openOptionsPage());
