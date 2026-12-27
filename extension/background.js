@@ -355,7 +355,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: true, result: { status: result.status, engine: result.engine, proxyEndpoint: result.proxyEndpoint } });
         } catch (proxyError) {
           nativeDisconnectRequested = true;
-          await requestNative("DISCONNECT").catch(() => {});
+          const stopResult = await requestNative("DISCONNECT").catch(() => null);
+          if (stopResult?.ok !== true) nativeDisconnectRequested = false;
           await clearBrowserProxy().catch(() => {});
           await chrome.storage.local.set({ connectionState: { status: "error", code: "browser_proxy_apply_failed" } });
           sendResponse({ ok: false, error: proxyError.message });
@@ -397,19 +398,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ? { status: "disconnected" }
           : { status: result.connection?.status || "error", code: result.connection?.code || null };
       if (result.connection?.status === "stopped") await clearBrowserProxy();
+      let proxyActive = false;
       if (result.connection?.status === "engine_running" && result.proxyEndpoint) {
         try {
           await applyBrowserProxy(result.proxyEndpoint);
           connectionState.status = "browser_proxy_active";
           connectionState.proxyEndpoint = result.proxyEndpoint;
+          proxyActive = true;
         } catch {
           await clearBrowserProxy().catch(() => {});
           connectionState.status = "error";
           connectionState.code = "browser_proxy_apply_failed";
         }
+      } else if (result.connection?.status === "engine_running") {
+        await clearBrowserProxy();
       }
       await chrome.storage.local.set({ connectionState });
-      sendResponse({ ok: true, status: result.connection, proxyEndpoint: result.proxyEndpoint, engine: result.engine, engines: result.engines, hostVersion: result.hostVersion });
+      sendResponse({ ok: true, status: result.connection, proxyEndpoint: result.proxyEndpoint, proxyActive, engine: result.engine, engines: result.engines, hostVersion: result.hostVersion });
     }, (error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
