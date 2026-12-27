@@ -9,7 +9,7 @@ function decodeBase64Url(value) {
 }
 
 function safeName(value, fallback) {
-  return String(value ?? fallback).replace(/[\\u0000-\\u001f]/g, "").slice(0, 120);
+  return String(value ?? fallback).replace(/[\u0000-\u001f]/g, "").slice(0, 120);
 }
 
 function normalizeEntry(entry, index, fallbackType) {
@@ -48,7 +48,6 @@ function parseJsonConfig(text) {
     if (format === "xray") {
       const protocol = item.protocol ?? item.type ?? "unknown";
       const server = item.settings?.vnext?.[0] ?? item.settings?.servers?.[0] ?? item.settings?.address;
-      const user = server?.users?.[0];
       return normalizeEntry({ name: item.tag, type: protocol, server: server?.address ?? server?.host, port: server?.port }, index, protocol);
     }
     return normalizeEntry(item, index);
@@ -64,27 +63,27 @@ function parseScalar(raw) {
   }
   if (value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
   if (/^(true|false)$/i.test(value)) return value.toLowerCase() === "true";
-  if (/^-?\\d+(\\.\\d+)?$/.test(value)) return Number(value);
-  return value.replace(/\\s+#.*$/, "").trim();
+  if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
+  return value.replace(/\s+#.*$/, "").trim();
 }
 
 function parseClashYaml(text) {
-  const lines = text.split(/\\r?\\n/);
-  const marker = lines.findIndex(line => /^proxies\\s*:\\s*(?:#.*)?$/.test(line));
+  const lines = text.split(/\r?\n/);
+  const marker = lines.findIndex(line => /^proxies\s*:\s*(?:#.*)?$/.test(line));
   if (marker < 0) return null;
   const items = [];
   let current = null;
   for (let i = marker + 1; i < lines.length; i++) {
     const line = lines[i];
-    if (!line.trim() || /^\\s*#/.test(line)) continue;
-    if (/^\\S/.test(line)) break;
-    const item = line.match(/^\\s+-\\s+([^:]+):\\s*(.*)$/);
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    if (/^\S/.test(line)) break;
+    const item = line.match(/^\s+-\s+([^:]+):\s*(.*)$/);
     if (item) {
       if (current) items.push(current);
       current = { [item[1].trim()]: parseScalar(item[2]) };
       continue;
     }
-    const field = line.match(/^\\s{4,}([A-Za-z0-9_-]+):\\s*(.*)$/);
+    const field = line.match(/^\s{4,}([A-Za-z0-9_-]+):\s*(.*)$/);
     if (field && current) current[field[1]] = parseScalar(field[2]);
   }
   if (current) items.push(current);
@@ -93,18 +92,18 @@ function parseClashYaml(text) {
 }
 
 function parseUriLines(text) {
-  const lines = text.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   if (!lines.length || lines.length > MAX_ENTRIES) return null;
   const entries = [];
   for (const [index, line] of lines.entries()) {
-    if (/^vless:\\/\\//i.test(line) || /^trojan:\\/\\//i.test(line)) {
+    if (/^vless:\/\//i.test(line) || /^trojan:\/\//i.test(line)) {
       try {
         const url = new URL(line);
         const type = url.protocol.slice(0, -1).toLowerCase();
         if (!url.hostname || !url.port) continue;
         entries.push({ id: String(index), name: safeName(decodeURIComponent(url.hash.slice(1)) || type + " " + (index + 1), type), type, server: url.hostname, port: Number(url.port) });
       } catch { continue; }
-    } else if (/^vmess:\\/\\//i.test(line)) {
+    } else if (/^vmess:\/\//i.test(line)) {
       try {
         const payload = JSON.parse(decodeBase64Url(line.slice(8)));
         const port = Number(payload.port);
@@ -112,13 +111,13 @@ function parseUriLines(text) {
           entries.push({ id: String(index), name: safeName(payload.ps, "vmess " + (index + 1)), type: "vmess", server: String(payload.add).slice(0,253), port });
         }
       } catch { continue; }
-    } else if (/^ss:\\/\\//i.test(line)) {
+    } else if (/^ss:\/\//i.test(line)) {
       try {
         const url = new URL(line);
         let host = url.hostname, port = Number(url.port);
         if (!host) {
           const decoded = decodeBase64Url(url.pathname.slice(1));
-          const match = decoded.match(/@([^:]+):(\\d+)$/);
+          const match = decoded.match(/@([^:]+):(\d+)$/);
           if (match) { host = match[1]; port = Number(match[2]); }
         }
         if (host && Number.isInteger(port) && port > 0 && port <= 65535) {
@@ -133,7 +132,7 @@ function parseUriLines(text) {
 export function parseSubscription(text) {
   if (typeof text !== "string" || !text.trim()) throw new Error("Subscription payload is empty.");
   if (new TextEncoder().encode(text).byteLength > MAX_INPUT) throw new Error("Subscription payload exceeds 2 MiB.");
-  const source = text.replace(/^\\uFEFF/, "").trim();
+  const source = text.replace(/^\uFEFF/, "").trim();
   const json = parseJsonConfig(source);
   if (json) return json;
   const yaml = parseClashYaml(source);
