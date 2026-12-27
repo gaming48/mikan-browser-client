@@ -190,12 +190,13 @@ async function applyBrowserProxy(endpoint) {
     throw new Error("The companion returned an unsupported local proxy endpoint.");
   }
   let saved = await chrome.storage.local.get(["proxyRoutingActive", "proxyEndpoint", "proxyRestoreState"]);
-  const current = await chrome.proxy.settings.get({ incognito: false });
+  let current = await chrome.proxy.settings.get({ incognito: false });
   if (saved.proxyRoutingActive && sameProxyValue(current.value, saved.proxyEndpoint) &&
       current.levelOfControl === "controlled_by_this_extension") {
     if (saved.proxyEndpoint.host === endpoint.host && saved.proxyEndpoint.port === endpoint.port && saved.proxyEndpoint.scheme === endpoint.scheme) return;
     await clearBrowserProxy();
     saved = {};
+    current = await chrome.proxy.settings.get({ incognito: false });
   }
   if (!["controllable_by_this_extension", "controlled_by_this_extension"].includes(current.levelOfControl)) {
     throw new Error("Chrome proxy settings are controlled by browser policy or another extension.");
