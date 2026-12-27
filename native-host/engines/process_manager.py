@@ -91,6 +91,7 @@ class EngineProcessManager:
             if hasattr(os, "fchmod"):
                 os.fchmod(descriptor, 0o600)
             with os.fdopen(descriptor, "wb") as stream:
+                descriptor = None
                 stream.write(encoded)
                 stream.flush()
             args = adapter.start_args(executable, path)
@@ -115,6 +116,11 @@ class EngineProcessManager:
                 return ProcessState("error", engine=adapter.name, code="process_exited")
             return ProcessState("running", engine=adapter.name, pid=self._process.pid)
         except Exception:
+            if descriptor is not None:
+                try:
+                    os.close(descriptor)
+                except OSError:
+                    pass
             self.stop()
             return ProcessState("error", engine=adapter.name, code="process_start_failed")
 
