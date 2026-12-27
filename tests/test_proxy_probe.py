@@ -45,6 +45,14 @@ class ProxyProbeTests(unittest.TestCase):
         from engines import proxy_probe
         self.assertEqual(proxy_probe.EGRESS_CHECK_HOST, "connectivitycheck.gstatic.com")
         self.assertEqual(proxy_probe.EGRESS_CHECK_PATH, "/generate_204")
+        self.assertEqual(
+            proxy_probe.EGRESS_CHECK_TARGETS,
+            (
+                ("connectivitycheck.gstatic.com", "/generate_204", 204),
+                ("www.cloudflare.com", "/cdn-cgi/trace", 200),
+                ("www.msftconnecttest.com", "/connecttest.txt", 200),
+            ),
+        )
 
     def test_socks5_probe_handshake(self):
         listener = socket.socket()
