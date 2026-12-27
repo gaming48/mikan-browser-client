@@ -403,6 +403,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           connectionState.status = "browser_proxy_active";
           connectionState.proxyEndpoint = result.proxyEndpoint;
         } catch {
+          await clearBrowserProxy().catch(() => {});
           connectionState.status = "error";
           connectionState.code = "browser_proxy_apply_failed";
         }
