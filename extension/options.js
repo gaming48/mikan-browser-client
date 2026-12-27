@@ -323,7 +323,7 @@ async function startSubscriptionEngine(profileId, engine, button, statusNode) {
     statusNode.textContent = "Validating and starting " + engine + " locally…";
     const result = await chrome.runtime.sendMessage({ type: "MIKAN_NATIVE_CONNECT", engine, config: configText });
     if (!result?.ok) throw new Error(result?.error || "The engine could not be started (" + String(result?.result?.code || "unknown") + ").");
-    statusNode.textContent = "Local proxy listener is ready and Chrome browser traffic is routed through it. Remote-server reachability and end-to-end traffic are not yet verified. System proxy and OS routes were not changed.";
+    statusNode.textContent = "Local proxy listener is ready. Chrome HTTP/HTTPS/FTP requests are routed through it; other protocols may go direct. Incognito windows may inherit this setting. Remote-server reachability is not verified. OS proxy and routes were not changed.";
   } catch (error) {
     statusNode.textContent = error.name === "AbortError" ? "Configuration request timed out." : (error.message || "Engine start failed.");
   } finally {
