@@ -254,6 +254,72 @@ async function syncMikanSubscription(profileId, button, statusNode) {
   }
 }
 
+async function validateSubscriptionConfig(profileId, engine, button, statusNode) {
+  button.disabled = true;
+  statusNode.textContent = "Fetching " + engine + " configuration for temporary validation…";
+  try {
+    const state = await readState();
+    const saved = state.subscriptions[profileId];
+    if (!saved?.url) throw new Error("Saved subscription URL is missing.");
+    const subscriptionUrl = validateSubscriptionUrl(saved.url);
+    const originPattern = "https://" + subscriptionUrl.hostname + "/*";
+    const granted = await chrome.permissions.contains({ origins: [originPattern] });
+    if (!granted) throw new Error("Subscription host permission is missing. Re-import the subscription to grant access.");
+
+    const configUrl = new URL(subscriptionUrl.href);
+    configUrl.searchParams.set("format", engine === "sing-box" ? "singbox" : "mihomo");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let configText;
+    try {
+      const response = await fetch(configUrl.href, {
+        method: "GET",
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: controller.signal,
+        headers: {
+          "Accept": engine === "sing-box" ? "application/json" : "application/yaml, text/yaml, text/plain",
+          "X-Mikan-App": "mikan/0.1.0",
+          "X-Mikan-Features": "conn"
+        }
+      });
+      if (!response.ok) throw new Error("Mikan returned HTTP " + response.status + " for the " + engine + " format.");
+      const contentType = (response.headers.get("content-type") || "").toLowerCase();
+      if (contentType.includes("text/html")) throw new Error("Mikan returned HTML instead of an engine configuration.");
+      configText = await readLimitedBody(response, 2 *  1024 * 1024);
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (!configText.trim()) throw new Error("Mikan returned an empty engine configuration.");
+    if (engine === "sing-box") {
+      let parsed;
+      try { parsed = JSON.parse(configText); } catch { throw new Error("The sing-box response is not valid JSON."); }
+      if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.outbounds)) {
+        throw new Error("The JSON response does not look like a complete sing-box configuration.");
+      }
+    }
+    statusNode.textContent = "Configuration fetched. Asking the local " + engine + " binary to validate it…";
+    const result = await chrome.runtime.sendMessage({
+      type: "MIKAN_NATIVE_VALIDATE_CONFIG",
+      engine,
+      config: configText
+    });
+    if (!result?.ok) throw new Error(result?.error || "The local companion could not validate this configuration.");
+    const validation = result.validation;
+    statusNode.textContent = validation?.ok
+      ? engine + " accepted the configuration. No tunnel was started."
+      : engine + " rejected the configuration (" + String(validation?.code || "validation_failed") + "). No tunnel was started.";
+  } catch (error) {
+    statusNode.textContent = error.name === "AbortError"
+      ? "Configuration request timed out."
+      : (error.message || "Configuration validation failed.");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function formatBytes(value) {
   if (!Number.isFinite(value) || value < 0) return null;
   if (value < 1024) return value + " B";
@@ -357,6 +423,14 @@ async function renderSubscriptions() {
     sync.textContent = "Sync Mikan";
     sync.addEventListener("click", () => syncMikanSubscription(profile.id, sync, meta));
     actions.append(sync);
+    for (const engine of ["sing-box", "mihomo"]) {
+      const validate = document.createElement("button");
+      validate.type = "button";
+      validate.className = "small-button";
+      validate.textContent = "Validate " + engine;
+      validate.addEventListener("click", () => validateSubscriptionConfig(profile.id, engine, validate, meta));
+      actions.append(validate);
+    }
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "small-button danger";
