@@ -1,0 +1,13 @@
+# Local development
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+!.env.example
+node_modules/
+coverage/
+dist/
+*.pem
+*.key
+secrets/
