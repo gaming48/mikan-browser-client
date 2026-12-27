@@ -64,4 +64,5 @@ loadState().catch((error) => {
   $("statusText").textContent = "Status unavailable";
   $("notice").textContent = error.message;
 });
+$("connectButton").addEventListener("click", () => chrome.runtime.openOptionsPage());
 $("settingsButton").addEventListener("click", () => chrome.runtime.openOptionsPage());
