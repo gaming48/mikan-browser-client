@@ -1,3 +1,4 @@
+import { applyTranslations } from "./shared/i18n.js";
 const $ = (id) => document.getElementById(id);
 
 function renderEngines(engines = []) {
@@ -72,6 +73,7 @@ async function loadState() {
   }
 }
 
+await applyTranslations();
 loadState().catch((error) => {
   $("statusText").textContent = "Status unavailable";
   $("notice").textContent = error.message;
