@@ -24,3 +24,6 @@
 ## Transient engine configuration handling
 
 Credential-bearing engine configuration may be sent only through a direct Native Messaging request to the local companion. Do not persist the raw payload in `chrome.storage`, include it in diagnostics, echo it in protocol errors, or log subprocess output. The validation/start path uses a 2 MiB limit, a temporary file with restrictive permissions where supported, fixed non-shell command arguments, a bounded validation timeout, suppressed stdout/stderr, and temporary-file cleanup after confirmed stop or process exit. This does not yet constitute a complete sandbox: the local engine executable and host installation are trusted components and must be packaged and version-verified before production use.
+
+
+- The explicit egress check contacts only the fixed host `connectivitycheck.gstatic.com:443` through the local proxy, performs normal TLS certificate/hostname verification, and checks for HTTP 204. It does not send subscription credentials or node configuration to the check host. It returns only a boolean and a bounded status code; response bodies and remote headers are not persisted.
