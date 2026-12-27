@@ -3,8 +3,8 @@
 ## Components
 
 1. **Chrome extension (Manifest V3):** popup and options UI, local preferences, profile metadata, and status presentation.
-2. **Native companion (future):** optional locally installed process reached through Chrome Native Messaging. It owns interaction with an installed proxy engine or platform networking service.
-3. **Mikan panel/API (future integration):** subscription and account data, subject to a separately documented API contract and explicit authentication design.
+2. **Native companion:** per-user installed process reached through Chrome Native Messaging. It performs read-only engine discovery and transient config validation. Tunnel lifecycle operations remain out of scope.
+3. **Mikan panel/API:** subscription and account metadata through the documented read-only subscription and app API flows.
 
 ## Local profile model
 
@@ -30,7 +30,7 @@ The extension must not assume a particular local daemon API. Before implementati
 - UI requests extension state from the service worker.
 - Service worker reads extension-owned configuration from `chrome.storage.local`.
 - Profile metadata is managed locally by the options page.
-- Future native messages pass through a single adapter with strict schema validation.
+- Native messages pass through a versioned, strict-schema adapter; config validation uses fixed, non-shell engine commands and transient files.
 - UI renders only normalized status data; it does not parse arbitrary daemon output.
 
 ## Permissions
