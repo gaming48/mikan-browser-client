@@ -13,25 +13,25 @@
       <span class="version">CLIENT 0.1</span>
     </header>
     <section class="hero">
-      <p class="eyebrow">BROWSER CLIENT</p>
+      <p class="eyebrow" data-i18n="app.browserClient">BROWSER CLIENT</p>
       <h1>Your connection,<br><span>under control.</span></h1>
       <div class="status-card">
         <div class="status-line"><span class="status-dot" id="statusDot"></span><span id="statusText">Checking status…</span></div>
         <p id="profileName" class="muted">No active profile</p>
-        <button id="connectButton" class="primary" type="button">Manage connection</button>
+        <button id="connectButton" class="primary" type="button" data-i18n="app.manageConnection">Manage connection</button>
         <p class="notice" id="notice">Checking local companion…</p>
       </div>
     </section>
     <section class="engine-card" aria-labelledby="engineHeading">
-      <div class="engine-heading"><strong id="engineHeading">Local engines</strong><span id="companionState">Checking…</span></div>
+      <div class="engine-heading"><strong id="engineHeading" data-i18n="app.localEngines">Local engines</strong><span id="companionState">Checking…</span></div>
       <ul id="engineList" class="engine-list"><li>Checking availability…</li></ul>
       <p class="engine-footnote">Detection does not verify engine versions or mean a tunnel is active.</p>
     </section>
     <section class="metrics">
-      <div class="metric"><span class="muted">Traffic used</span><strong id="trafficUsed">—</strong></div>
-      <div class="metric"><span class="muted">Subscription</span><strong id="subscriptionState">Not linked</strong></div>
+      <div class="metric"><span class="muted" data-i18n="app.trafficUsed">Traffic used</span><strong id="trafficUsed">—</strong></div>
+      <div class="metric"><span class="muted" data-i18n="app.subscription">Subscription</span><strong id="subscriptionState">Not linked</strong></div>
     </section>
-    <footer><span>MIKAN NETWORK</span><button class="text-button" id="settingsButton" type="button">Settings ↗</button></footer>
+    <footer><span>MIKAN NETWORK</span><button class="text-button" id="settingsButton" type="button" data-i18n="app.settings">Settings ↗</button></footer>
   </main>
   <script type="module" src="popup.js"></script>
 </body>
