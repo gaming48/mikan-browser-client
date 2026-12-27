@@ -6,6 +6,7 @@ detaches it from the owning session.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import signal
 import subprocess
@@ -40,6 +41,7 @@ class EngineProcessManager:
         self._process = None
         self._engine = None
         self._config_path = None
+        self._config_digest = None
 
     def _remove_config(self):
         path, self._config_path = self._config_path, None
@@ -54,6 +56,7 @@ class EngineProcessManager:
     def _clear(self):
         self._process = None
         self._engine = None
+        self._config_digest = None
         self._remove_config()
 
     def status(self) -> ProcessState:
@@ -69,7 +72,8 @@ class EngineProcessManager:
     def start(self, adapter, executable: str, config_text: str) -> ProcessState:
         current = self.status()
         if current.status == "running":
-            if current.engine == adapter.name:
+            digest = hashlib.sha256(config_text.encode("utf-8")).hexdigest() if isinstance(config_text, str) else None
+            if current.engine == adapter.name and digest == self._config_digest:
                 return ProcessState("running", engine=current.engine, pid=current.pid, code="already_running")
             return ProcessState("error", engine=current.engine, code="another_engine_running")
         if not isinstance(config_text, str) or not config_text.strip():
@@ -104,6 +108,7 @@ class EngineProcessManager:
                 kwargs["start_new_session"] = True
             self._process = self._popen(args, **kwargs)
             self._engine = adapter.name
+            self._config_digest = hashlib.sha256(encoded).hexdigest()
             self._sleep(self._startup_grace)
             code = self._process.poll()
             if code is not None:
